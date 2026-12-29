@@ -1,0 +1,18 @@
+"""Checks the air model without the game, in seconds. Usage: run.py [low large year land cost calibrate maps], nothing for all checks. The parts run side by side, the cost alone at the end."""
+import hashlib, subprocess, sys
+from pathlib import Path
+T = Path(__file__).resolve().parent; REPO = T.parents[1]; W = REPO / "run/air"; W.mkdir(parents=True, exist_ok=True); EXE = W / "out/air.exe"; MAPS = W / "maps"
+def build():
+    files = sorted([*(REPO / "WeatherWerks/src/Air").glob("*.cs"), *(T / "src").glob("*.cs"), T / "air.csproj.txt"]); mark = hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest(); seen = W / "built.txt"
+    if EXE.exists() and seen.exists() and seen.read_text() == mark: return
+    (W / "air.csproj").write_text((T / "air.csproj.txt").read_text().replace("SRC", (REPO / "WeatherWerks/src/Air").as_posix()).replace("TESTS", (T / "src").as_posix()))
+    b = subprocess.run(["dotnet", "build", str(W), "-c", "Release", "-o", str(W / "out"), "--nologo", "-v", "q", "-p:UseSharedCompilation=false", "-nodeReuse:false"], capture_output=True, text=True)
+    if b.returncode: sys.exit("\n".join(sorted({l.strip()[:300] for l in b.stdout.splitlines() if "error" in l})))
+    seen.write_text(mark)
+build(); parts = sys.argv[1:] or ["low", "large", "year", "land", "cost"]; bad = 0
+if "calibrate" in parts:
+    subprocess.run([str(EXE), "calibrate", str(MAPS)], check=True); (REPO / "WeatherWerks/src/Air/RainTable.cs").write_text((MAPS / "RainTable.cs").read_text()); parts.remove("calibrate"); parts and build()
+if "maps" in parts: subprocess.run([str(EXE), "maps", str(MAPS)], check=True); subprocess.run([sys.executable, str(T / "draw.py"), str(MAPS)], check=True); parts.remove("maps")
+for group in ([p for p in parts if p != "cost"], [p for p in parts if p == "cost"]):
+    for p, r in [(p, subprocess.Popen([str(EXE), p, str(MAPS)], stdout=subprocess.PIPE, text=True)) for p in group]: print(r.communicate()[0].rstrip()); bad |= r.returncode
+sys.exit(bad)
