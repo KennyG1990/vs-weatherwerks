@@ -2,8 +2,8 @@ using System;
 
 namespace WeatherWerks.Air
 {
-    /// <summary>What a place gets from the creatures around it: degrees, metres a second of wind to the east, upward and to the south, rain or snow and fog from 0 to 1.</summary>
-    public struct Felt { public double Degrees, East, Up, South, Wet, Fog; }
+    /// <summary>What a place gets from the creatures around it: degrees, metres a second of wind to the east, upward and to the south, from 0 to 1 what falls as rain or snow, what falls only as snow, and fog.</summary>
+    public struct Felt { public double Degrees, East, Up, South, Wet, Snow, Fog; }
 
     /// <summary>
     /// Creatures that cool, heat, blow or make fog, as they were a moment ago. It never changes once it is made, so every thread may ask it.
@@ -14,6 +14,8 @@ namespace WeatherWerks.Air
     {
         /// <summary>Numbers for each: x, y, z, reach in blocks, degrees in the middle, hardest wind, rain or snow, fog, kind, number of the creature.</summary>
         public const int Numbers = 10;
+        /// <summary>The kind that never brings rain: where it is too warm for snow, nothing falls from it.</summary>
+        public const int Blizzard = 0;
         /// <summary>Room for so many. The server asks for all of the world at once, and there is no nearest one to keep.</summary>
         public const int Most = 256;
         const int Side = 7, Slots = 256, Each = 9; const double Farthest = 128, Calm = .25;
@@ -38,17 +40,17 @@ namespace WeatherWerks.Air
         /// <summary>What gets to a point, without the creature of this number (0 for all of them). False if nothing does.</summary>
         public bool At(double x, double y, double z, long without, out Felt f)
         {
-            f = default; int cx = Cell(x), cz = Cell(z); double dry = 1, clear = 1; bool any = false;
+            f = default; int cx = Cell(x), cz = Cell(z); double dry = 1, bare = 1, clear = 1; bool any = false;
             for (int n = first[Slot(cx, cz)]; n >= 0; n = next[n])
             {
                 if (cellX[n] != cx || cellZ[n] != cz) continue; int i = whose[n] * Numbers; double dx = x - of[i], dy = y - of[i + 1], dz = z - of[i + 2], reach = of[i + 3], d2 = dx * dx + dy * dy + dz * dz; if (d2 >= reach * reach || (long)of[i + 9] == without) continue;
-                any = true; double d = Math.Sqrt(d2), q = d / reach, left = (1 - q) * (1 - q); f.Degrees += of[i + 4] * left; dry *= 1 - of[i + 6] * left; clear *= 1 - of[i + 7] * left;
+                any = true; double d = Math.Sqrt(d2), q = d / reach, left = (1 - q) * (1 - q); f.Degrees += of[i + 4] * left; if (of[i + 8] == Blizzard) bare *= 1 - of[i + 6] * left; else dry *= 1 - of[i + 6] * left; clear *= 1 - of[i + 7] * left;
                 double wind = of[i + 5]; if (wind <= 0) continue; bool rises = of[i + 4] > 0 && of[i + 6] <= 0; if (rises) wind = -wind;
                 double far = (1 - q) / (1 - Calm), blows = q < Calm ? 1 / (Calm * reach) : far * far / d; f.East += wind * blows * dx; f.South += wind * blows * dz;
                 double core = 1 - (dx * dx + dz * dz) / (.09 * reach * reach); if (core > 0) f.Up -= wind * .5 * core * left;
             }
             if (!any) return false;
-            f.Degrees = Math.Clamp(f.Degrees, -45, 40); f.Wet = 1 - dry; f.Fog = 1 - clear; f.Up = Math.Clamp(f.Up, -25, 25); double v = Math.Sqrt(f.East * f.East + f.South * f.South); if (v > 25) { f.East *= 25 / v; f.South *= 25 / v; }
+            f.Degrees = Math.Clamp(f.Degrees, -45, 40); f.Wet = 1 - dry; f.Snow = 1 - bare; f.Fog = 1 - clear; f.Up = Math.Clamp(f.Up, -25, 25); double v = Math.Sqrt(f.East * f.East + f.South * f.South); if (v > 25) { f.East *= 25 / v; f.South *= 25 / v; }
             return true;
         }
     }

@@ -17,6 +17,8 @@ namespace WeatherWerks
     public sealed class Creatures : IDisposable
     {
         public const string Setting = "weatherwerksCreatures";
+        /// <summary>Below this it snows, above it rains. The same as in the sky.</summary>
+        public const float SnowBelow = 1.5f;
         /// <summary>Theirs, a System.Func&lt;int, double, double, double, double, double[], int&gt;: dimension, x, y, z, how many blocks far, a list to fill in with ten numbers for each, see Nearby. Returns how many are in it.</summary>
         public const string Theirs = "aetherkin.weather.sources";
         /// <summary>Ours, a System.Func&lt;int, double, double, double, long, double[], bool&gt;: dimension, x, y, z, number of a creature to leave out or 0, a list to fill in: degrees, wind to the east, upward and to the south in blocks a second, rain or snow, fog. Returns whether anything gets there. From any thread.</summary>
@@ -54,7 +56,7 @@ namespace WeatherWerks
         bool Part(int dimension, double x, double y, double z, long without, double[] into)
         {
             Felt f = default; bool any = dimension == 0 && At(x, y, z, without, out f); if (into == null) return any;
-            for (int i = 0; i < into.Length; i++) into[i] = i switch { 0 => f.Degrees, 1 => f.East, 2 => f.Up, 3 => f.South, 4 => f.Wet, 5 => f.Fog, _ => 0 }; return any;
+            for (int i = 0; i < into.Length; i++) into[i] = i switch { 0 => f.Degrees, 1 => f.East, 2 => f.Up, 3 => f.South, 4 => 1 - (1 - f.Wet) * (1 - f.Snow), 5 => f.Fog, _ => 0 }; return any;
         }
 
         /// <summary>Warmth, rain and snow, for whoever asks for now: what warms a player, what falls around one, the thermometer, snow that thaws.</summary>
@@ -63,7 +65,7 @@ namespace WeatherWerks
             static void Postfix(WeatherSystemBase __instance, ref ClimateCondition climate, BlockPos pos, EnumGetClimateMode mode)
             {
                 if (mode != EnumGetClimateMode.NowValues || climate == null || pos.dimension != 0 || Weather.Of(__instance.api)?.Creatures is not { } all || !all.At(pos.X + .5, pos.Y + .5, pos.Z + .5, 0, out var f)) return;
-                climate.Temperature += (float)f.Degrees; climate.Rainfall = (float)(1 - (1 - Sums.Clamp01(climate.Rainfall)) * (1 - f.Wet));
+                climate.Temperature += (float)f.Degrees; if (climate.Temperature < SnowBelow) f.Wet = 1 - (1 - f.Wet) * (1 - f.Snow); if (f.Wet > 0) climate.Rainfall = (float)(1 - (1 - Sums.Clamp01(climate.Rainfall)) * (1 - f.Wet));
             }
         }
     }
