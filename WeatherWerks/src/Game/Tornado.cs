@@ -11,8 +11,8 @@ namespace WeatherWerks
     /// <summary>What a tornado does on the server: it throws creatures and loose things about and tears up what is not fast. While none is near a player this only looks once in five seconds.</summary>
     public sealed class Tornado : IDisposable
     {
-        const int Most = 3, Looks = 14, Breaks = 4;
-        readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Twister[] found = new Twister[4]; readonly List<Twister> near = new(); readonly Random dice = new(); readonly BlockPos at = new(0); float[] loose; int wait, beat;
+        const int Most = 3, Looks = 6;
+        readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Twister[] found = new Twister[4]; readonly List<Twister> near = new(); readonly Random dice = new(); readonly BlockPos at = new(0); float[] loose; int wait;
         public int Took { get; private set; } public double Spent { get; private set; }
 
         public Tornado(ICoreServerAPI api, Weather weather) { this.api = api; this.weather = weather; listener = api.Event.RegisterGameTickListener(Tick, 100); }
@@ -23,8 +23,8 @@ namespace WeatherWerks
             // What holds how fast is looked up once, right after the start and not when the first one comes.
             if (loose == null) Weigh();
             if (--wait <= 0) { wait = 50; near.Clear(); if (Force.Allowed(api) > 1) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Force.Here(e)) { int n = weather.Sky.Twisters(e.X, e.Z, weather.Now, 260, found); for (int i = 0; i < n && near.Count < Most; i++) if (!near.Contains(found[i])) near.Add(found[i]); } }
-            if (near.Count == 0) return; long t = System.Diagnostics.Stopwatch.GetTimestamp(); beat++;
-            foreach (var w in near) { Throw(w, Math.Min(dt, .25f)); if (beat % 3 == 0) Tear(w); } Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+            if (near.Count == 0) return; long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            foreach (var w in near) { Throw(w, Math.Min(dt, .25f)); Tear(w); } Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
         }
 
         /// <summary>Animals and things that lie about, but not a trader or what is his. Players are moved on their own computer. Whoever sits on a mount in it is thrown off first.</summary>
@@ -54,15 +54,15 @@ namespace WeatherWerks
 
         void Weigh() { int all = Force.Allowed(api); loose = new float[api.World.Blocks.Count]; for (int i = 0; i < loose.Length; i++) loose[i] = Loose(api.World.Blocks[i], all); }
 
-        /// <summary>A few looks at what stands on top within the strong wind, and at most four blocks torn.</summary>
+        /// <summary>A few looks at what stands on top within the strong wind, and at most one block torn. Ten times a second one block, and never several in one tick.</summary>
         public void Tear(Twister w)
         {
             var a = api.World.BlockAccessor; double now = weather.Now; w.Where(now, out double x, out double z); if (loose == null) Weigh();
-            for (int i = 0, broke = 0; i < Looks && broke < Breaks; i++)
+            for (int i = 0; i < Looks; i++)
             {
                 double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2, bx = x + r * Math.Cos(turn), bz = z + r * Math.Sin(turn); int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) continue; double e = 0, s = 0, up = 0; w.AddTo(bx, bz, now, 1, ref e, ref s, ref up); double v = Math.Sqrt(e * e + s * s + up * up);
                 float hold = 0; Block b = null; for (int up1 = 1; up1 >= 0 && hold == 0; up1--) { b = a.GetBlock(at.Set((int)bx, y + up1, (int)bz)); hold = b.Id < loose.Length ? loose[b.Id] : 0; } if (hold == 0 || v < hold || weather.Force.Kept(at)) continue;
-                a.BreakBlock(at, null, b.BlockMaterial is EnumBlockMaterial.Leaves or EnumBlockMaterial.Plant ? .08f : .5f); Took++; broke++;
+                a.BreakBlock(at, null, b.BlockMaterial is EnumBlockMaterial.Leaves or EnumBlockMaterial.Plant ? .08f : .5f); Took++; return;
             }
         }
     }
