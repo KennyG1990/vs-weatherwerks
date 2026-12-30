@@ -99,8 +99,13 @@ On the southern half of the world north and south change places, and the low is 
 | 24 m/s | Crops in the open |
 | 34 m/s | Hay, thatch, cloth, the sails of a mill |
 | 48 m/s | Glass |
+| 50 m/s | Fences, signs, ladders and wooden roofs |
 
-What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A tornado also takes leaves and wild plants. In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
+What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A tornado also takes leaves and wild plants.
+
+**A tornado on your house stays there until the house is gone.** It takes the roof first and works its way down. Boards, planks and mud brick fall to most of them, logs and rough stone only from about 70 m/s, brick and polished stone from 76. So build in stone, reinforce what matters, and have a cellar. None of it comes into a closed room.
+
+In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
 
 **Too rough for you?** When you create or edit the world, set **What a storm tears down** to Nothing, Plants, Light things or Everything.
 

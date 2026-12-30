@@ -35,6 +35,7 @@ uniform vec4 place;      // where its foot is on that map, east and south, how h
 uniform vec3 sunDir;
 uniform vec3 lit;        // light from the sky
 uniform vec3 sunlit;     // light from the sun
+uniform vec3 deck;       // the colour of the cloud it grows out of
 
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) {
@@ -68,18 +69,18 @@ vec2 thick(vec3 p, vec2 d, float h) {
 		if (rope > .5) there *= smoothstep(-.02, .10, abs(h - .34 + .05 * sin(seed * 5.0)) - (rope - .5) * .7 + (n - .5) * .12);
 		body = smoothstep(1.16, .58, far / r + (n - .5) * 1.1 + band) * there; earth = clamp(max(smoothstep(.10 + .12 * dustUp, .0, h) * .8, (1.0 - smoothstep(down - .05, down + .1, h)) * smoothstep(rise + .1, rise - .04, h) * .9), 0.0, 1.0);
 	}
-	// The wall cloud: a low, wide, ragged lid that turns with it.
+	// The wall cloud: a low, wide, ragged lid that turns with it and widens upwards into the cloud.
 	float up = smoothstep(.72, .95, h) * (1.0 - .55 * smoothstep(.93, 1.0, h)) * lidUp;
-	if (up > 0.0) { float R = (core * mix(3.6, 2.6, wet) + 11.0) * (.5 + .5 * lidUp), b = far / R; float n = rough(turned(d, p.y * 1.2, turn * 1.5 * quick * .4 + far * .36 / (core + 3.0)) * (4.2 / R) + 11.0); lid = smoothstep(1.15, .3, b + (n - .5)) * smoothstep(.30, .85, up * (1.55 - .75 * b) + (n - .5) * 1.3); }
+	if (up > 0.0) { float R = (core * mix(3.6, 2.6, wet) + 11.0) * (.5 + .5 * lidUp) * (.72 + .5 * smoothstep(.74, 1.0, h)), b = far / R; float n = rough(turned(d, p.y * 1.2, turn * 1.5 * quick * .4 + far * .36 / (core + 3.0)) * (4.2 / R) + 11.0); lid = smoothstep(1.15, .3, b + (n - .5)) * smoothstep(.30, .85, up * (1.55 - .75 * b) + (n - .5) * 1.3); }
 	// What it whirls up at its foot: low and wide, torn at its rim, thrown outward and up.
 	float low = (core * .8 + 2.5) * mix(1.0, .7, wet) * (.4 + .6 * dustUp);
 	if (over < low * 3.2 && dustUp > .01) { float R = (core * 2.0 + 4.0) * mix(1.0, .75, wet), b = far / R; float n = rough(turned(d, over * 1.3 - turn * 2.4, turn * (.5 + 1.1 * quick) - far * .4 / core) * (12.0 / (core + 4.0) / 8.0) + 5.0); dust = smoothstep(1.25, .25, b + (n - .5) * 1.5) * smoothstep(1.2, .0, over / (low * (.5 + 1.5 * b)) + (n - .5) * 1.6) * dustUp; }
-	float all = max(max(body, lid), dust * .75); shade = mix(1.0, .62, smoothstep(.55, .95, h) * (1.0 - wet * .7)); return vec2(all, clamp(max(dust * 1.6 * step(body * .7, dust), earth), 0.0, 1.0));
+	float all = max(max(body, lid), dust * .75); shade = mix(1.0, .78, smoothstep(.45, .8, h) * (1.0 - wet * .7)); return vec2(all, clamp(max(dust * 1.6 * step(body * .7, dust), earth), 0.0, 1.0));
 }
 
 // Along one line of sight, from a place seen from its foot. rgb light on the way, a how much is hidden.
 vec4 look(vec3 from, vec3 way, float most, float shake) {
-	inner = mix(core, min(core, 3.2), smoothstep(.0, .55, rope)); vec3 sum = vec3(0); float clear = 1.0, t = 0.0, lidR = (core * 3.6 + 11.0) * 1.7, dustR = (core * 2.0 + 4.0) * 1.8, dustH = (core * .8 + 2.5) * 3.2, most2 = most;
+	inner = mix(core, min(core, 3.2), smoothstep(.0, .55, rope)); vec3 sum = vec3(0); float clear = 1.0, t = 0.0, lidR = (core * 3.6 + 11.0) * 1.9, dustR = (core * 2.0 + 4.0) * 1.8, dustH = (core * .8 + 2.5) * 3.2, most2 = most;
 	if (way.y > .0001) { most2 = min(most2, (tall - from.y) / way.y); if (from.y < 0.0) t = -from.y / way.y; } else if (way.y < -.0001) { most2 = min(most2, -from.y / way.y); if (from.y > tall) t = (tall - from.y) / way.y; }
 	for (int i = 0; i < 52; i++) {
 		if (t >= most2 || clear < .02) break; vec3 p = from + way * t; float h = clamp(p.y / tall, 0.0, 1.0); vec2 d = p.xz - middle(h); float far = length(d), w = wide(h), R = max(w * 1.75, h > .70 ? lidR : p.y < dustH + place.w ? dustR : 0.0);
@@ -89,7 +90,7 @@ vec4 look(vec3 from, vec3 way, float most, float shake) {
 		if (k.x > .01) {
 			float hide = 1.0 - exp(-k.x * pace * mix(4.4, 2.6, k.y) / (mix(inner, core, max(smoothstep(.65, .8, h), k.y)) * .7 + 1.5)), deep = smoothstep(0.0, 1.0, k.x); vec3 n = normalize(vec3(d.x, far * .35, d.y) + .001); float sun = .5 + .5 * dot(n, sunDir);
 			vec3 tint = mix(mix(vec3(.50, .52, .55), vec3(.80, .84, .88), wet), mix(vec3(.47, .39, .30), vec3(.92, .95, .97), wet), k.y);
-			sum += clear * hide * tint * shade * (lit * mix(1.0, .5, deep) * (.72 + .28 * h) + sunlit * sun * sun * mix(.9, .45, deep)); clear *= 1.0 - hide;
+			vec3 own = tint * shade * (lit * mix(1.15, .62, deep) * (.8 + .2 * h) + sunlit * sun * sun * mix(.9, .45, deep)); sum += clear * hide * mix(own, deck, .85 * smoothstep(.80, 1.0, h + .10 * smoothstep(w, 2.6 * w, far))); clear *= 1.0 - hide;
 		}
 		t += pace;
 	}

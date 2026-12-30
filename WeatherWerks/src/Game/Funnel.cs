@@ -12,13 +12,14 @@ namespace WeatherWerks
     public sealed class Funnel : IRenderer
     {
         readonly ICoreClientAPI api; readonly Weather weather; readonly long slow, fast; readonly Twister[] list = new Twister[3]; int count; ILoadedSound roar; float loud;
-        public double RenderOrder => .82; public int RenderRange => 9999;
+        // After rain and water, or the lake behind it would be painted over its foot.
+        public double RenderOrder => .9; public int RenderRange => 9999;
         /// <summary>How many are in sight.</summary>
         public int Seen => count;
 
-        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.Opaque, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); api.Network.GetChannel(LandMap.Channel).SetMessageHandler<Stands>(s => { weather.Sky.Hold(s.Id, s.Held); if (s.Still) still.Add(s.Id); else still.Remove(s.Id); }); }
+        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.AfterOIT, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); api.Network.GetChannel(LandMap.Channel).SetMessageHandler<Stands>(s => { weather.Sky.Hold(s.Id, s.Held); if (s.Still) still.Add(s.Id); else still.Remove(s.Id); }); }
         readonly HashSet<long> still = new(); double before;
-        public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.Opaque); api.Event.ReloadShader -= Load; hull?.Dispose(); lands?.Dispose(); prog?.Dispose(); roar?.Stop(); roar?.Dispose(); hull = null; lands = null; roar = null; works = false; }
+        public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.AfterOIT); api.Event.ReloadShader -= Load; hull?.Dispose(); lands?.Dispose(); prog?.Dispose(); roar?.Stop(); roar?.Dispose(); hull = null; lands = null; roar = null; works = false; }
 
         void Look(float _) { var p = api.World.Player?.Entity?.Pos; count = p == null || !Force.Here(p) ? 0 : weather.Sky.Twisters(p.X, p.Z, weather.Now, 1200, list); if (count == 0 && roar != null && loud < .01f) { roar.Stop(); roar.Dispose(); roar = null; } }
 
@@ -56,14 +57,14 @@ namespace WeatherWerks
         /// <summary>How high the ground and the roofs are around the one that is near: a few rows of the map each time. So it lies on a hill and on a house, and none of it is in a room.</summary>
         void Survey(Twister w, double x, double z)
         {
-            var a = api.World.BlockAccessor; if (mapped != w.Key) { mapped = w.Key; row = 0; fresh = false; } int ox = (int)Math.Floor(x) - Map / 2, oz = (int)Math.Floor(z) - Map / 2, looks = 1600;
-            for (int rows = 0; rows < 8 && looks > 0; rows++)
+            var a = api.World.BlockAccessor; if (mapped != w.Key) { mapped = w.Key; row = 0; fresh = false; } int ox = (int)Math.Floor(x) - Map / 2, oz = (int)Math.Floor(z) - Map / 2, looks = 700;
+            for (int rows = 0; rows < 4 && looks > 0; rows++)
             {
                 int wz = oz + row, tz = GameMath.Mod(wz, Map) * Map; for (int i = 0; i < Map; i++)
                 {
                     int wx = ox + i, y = a.GetRainMapHeightAt(wx, wz); looks--;
                     // Leaves are no roof. What is under them counts.
-                    for (at.Set(wx, y, wz); at.Y > 1 && y - at.Y < 24; at.Y--) { var b = a.GetBlock(at); looks--; if (b.Id != 0 && b.BlockMaterial != EnumBlockMaterial.Leaves && b.BlockMaterial != EnumBlockMaterial.Plant && b.BlockMaterial != EnumBlockMaterial.Snow || looks < -4000) break; }
+                    for (at.Set(wx, y, wz); at.Y > 1 && y - at.Y < 24; at.Y--) { var b = a.GetBlock(at); looks--; if (b.Id != 0 && b.BlockMaterial != EnumBlockMaterial.Leaves && b.BlockMaterial != EnumBlockMaterial.Plant && b.BlockMaterial != EnumBlockMaterial.Snow || looks < -900) break; }
                     int h = at.Y + 1; land[tz + GameMath.Mod(wx, Map)] = 255 << 24 | h >> 8 << 16 | (h & 255) << 8 | h >> 8;
                 }
                 if (++row < Map) continue; row = 0; fresh = true;
@@ -112,13 +113,13 @@ namespace WeatherWerks
             if (hull == null) Hull(); var r = api.Render; var cam = api.World.Player.Entity.CameraPos; w.Where(now, out double x, out double z); bool mine = mapped == w.Key && fresh; double low = mine ? lowest : api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z) + 1; if (low < 2) low = weather.Sea;
             // It goes up and down with the land, without a jerk.
             if (!foot.TryGetValue(w.Key, out double floor)) { if (foot.Count > 40) foot.Clear(); floor = low; } foot[w.Key] = floor += Math.Clamp(low - floor, -9 * dt, 9 * dt) + (low < floor - 12 ? low - floor : 0);
-            double tall = Math.Max(30, weather.Sea + SkyView.Now.Level + 10 - floor), rope = w.Rope(now), grown = .45 + .55 * Math.Max(w.Power(now), 1 - w.Tip(now)), core = Math.Max(1.5, w.Core * grown), lid = (core * 3.6 + 11) * 1.6, dust = (core * 2 + 4) * 1.8, over = (core * .8 + 2.5) * 3.2; w.Spine(1, now, tall, out double tx, out double tz);
+            double tall = Math.Max(30, weather.Sea + SkyView.Now.Level + 10 - floor), rope = w.Rope(now), grown = .45 + .55 * Math.Max(w.Power(now), 1 - w.Tip(now)), core = Math.Max(1.5, w.Core * grown), lid = (core * 3.6 + 11) * 1.85, dust = (core * 2 + 4) * 1.8, over = (core * .8 + 2.5) * 3.2; w.Spine(1, now, tall, out double tx, out double tz);
             double most = 0; for (int i = 0; i <= 8; i++) { double h = i / 8.0; w.Spine(h, now, tall, out double sx, out double sz); sx -= tx * h; sz -= tz * h; most = Math.Max(most, Math.Sqrt(sx * sx + sz * sz) + Math.Max(1.75 * Wide(w, core, h, rope), h > .68 ? lid : h * tall < over ? dust : 0) - Mix(dust, lid, h)); }
             var amb = api.Ambient; var u = r.ShaderUniforms; var sun = u.LightPosition3D; var light = amb.BlendedAmbientColor; var glow = api.World.Calendar.SunColor; float shine = u.DropShadowIntensity * .38f; var fog = amb.BlendedFogColor; double days = w.Sway(now);
             prog.Use(); prog.UniformMatrix("projectionMatrix", r.CurrentProjectionMatrix); prog.UniformMatrix("viewMatrix", r.CameraMatrixOriginf); prog.UniformMatrix("back", back.Set(r.CurrentProjectionMatrix).Mul(r.CameraMatrixOriginf).Invert().Values);
             prog.Uniform("eye", (float)(cam.X - x), (float)(cam.Y - floor), (float)(cam.Z - z)); prog.Uniform("top", (float)tx, (float)tall, (float)tz); prog.Uniform("broad", (float)(dust + most), (float)(lid + most)); prog.Uniform("tall", (float)tall); prog.Uniform("core", (float)core); prog.Uniform("turn", (float)turn); prog.Uniform("sway", (float)days); prog.Uniform("side", (float)w.Side); prog.Uniform("seed", (float)(w.Key % 7));
             prog.Uniform("lean", (float)(w.LeanX * tall), (float)(w.LeanZ * tall)); prog.Uniform("bend", (float)w.Winds(now, tall), (float)w.Waves); prog.Uniform("cone", (float)w.Cone); prog.Uniform("down", (float)w.Tip(now)); prog.Uniform("rise", (float)w.Climbs(now)); prog.Uniform("rope", (float)rope); prog.Uniform("lidUp", (float)w.Lid(now)); prog.Uniform("dustUp", (float)w.Dust(now)); prog.Uniform("wet", w.Spout ? 1f : 0f);
-            prog.Uniform("place", (float)GameMath.Mod(x, Map), (float)GameMath.Mod(z, Map), (float)floor, mine ? (float)(highest + 1 - floor) : 0f); prog.Uniform("sunDir", sun.X, sun.Y, sun.Z); prog.Uniform("lit", light.R * .85f, light.G * .85f, light.B * .85f); prog.Uniform("sunlit", glow.R * shine, glow.G * shine, glow.B * shine); prog.Uniform("haze", fog.R, fog.G, fog.B, amb.BlendedFogDensity * .35f);
+            prog.Uniform("place", (float)GameMath.Mod(x, Map), (float)GameMath.Mod(z, Map), (float)floor, mine ? (float)(highest + 1 - floor) : 0f); prog.Uniform("sunDir", sun.X, sun.Y, sun.Z); prog.Uniform("lit", .55f * light.R + .75f * fog.R, .55f * light.G + .75f * fog.G, .55f * light.B + .75f * fog.B); prog.Uniform("deck", fog.R * .95f, fog.G * .95f, fog.B * .95f); prog.Uniform("sunlit", glow.R * shine, glow.G * shine, glow.B * shine); prog.Uniform("haze", fog.R, fog.G, fog.B, amb.BlendedFogDensity * .35f);
             prog.BindTexture2D("depthTex", r.FrameBuffers[(int)EnumFrameBuffer.Primary].DepthTextureId, 0); if (lands != null) prog.BindTexture2D("land", lands.TextureId, 1);
             // The land in front of it is looked up in the shader. So the hull itself is drawn over everything and leaves no trace in the depth.
             r.GLDisableDepthTest(); r.GLDepthMask(false); r.GlToggleBlend(true); r.RenderMesh(hull); r.GLDepthMask(true); r.GLEnableDepthTest(); prog.Stop();
