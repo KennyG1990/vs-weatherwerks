@@ -7,7 +7,7 @@ namespace WeatherWerks
 {
     public sealed class WeatherWerksMod : ModSystem
     {
-        ICoreAPI api; SkyView view; bool hooked;
+        ICoreAPI api; SkyView view; Funnel funnel; bool hooked;
         /// <summary>After the game's own weather and temperature have started.</summary>
         public override double ExecuteOrder() => 1.5;
 
@@ -23,8 +23,8 @@ namespace WeatherWerks
 
         public override void StartClientSide(ICoreClientAPI api)
         {
-            api.Event.LevelFinalize += () => { Weather.Client = Calm(new Weather(api, api.ModLoader.GetModSystem<WeatherSystemClient>())); view = new SkyView(api, Weather.Client); };
-            api.Event.LeaveWorld += () => { view?.Dispose(); view = null; Weather.Client?.Dispose(); Weather.Client = null; Instrument.Forget(api); };
+            api.Event.LevelFinalize += () => { Weather.Client = Calm(new Weather(api, api.ModLoader.GetModSystem<WeatherSystemClient>())); view = new SkyView(api, Weather.Client); funnel = new Funnel(api, Weather.Client); };
+            api.Event.LeaveWorld += () => { funnel?.Dispose(); funnel = null; view?.Dispose(); view = null; Weather.Client?.Dispose(); Weather.Client = null; Instrument.Forget(api); };
         }
 
         /// <summary>The game makes the whole world warmer or colder at once by two waves of noise. Here the air does that, place by place.</summary>
@@ -36,7 +36,7 @@ namespace WeatherWerks
 
         public override void Dispose()
         {
-            if (api?.Side == EnumAppSide.Client) { view?.Dispose(); view = null; Weather.Client?.Dispose(); Weather.Client = null; } else if (Weather.Server?.Api == api) { Weather.Server.Dispose(); Weather.Server = null; NewLand.Read.Forget(); }
+            if (api?.Side == EnumAppSide.Client) { funnel?.Dispose(); funnel = null; view?.Dispose(); view = null; Weather.Client?.Dispose(); Weather.Client = null; } else if (Weather.Server?.Api == api) { Weather.Server.Dispose(); Weather.Server = null; NewLand.Read.Forget(); }
             if (hooked) Hooks.Out(); hooked = false;
         }
     }

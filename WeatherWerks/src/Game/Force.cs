@@ -35,7 +35,7 @@ namespace WeatherWerks
         public void Dispose() => api.Event.UnregisterGameTickListener(listener);
 
         /// <summary>Metres a second from which on the wind takes a block. Nothing for what it never takes.</summary>
-        static float Holds(Block b)
+        internal static float Holds(Block b)
         {
             if (b?.Code == null || b.Id == 0) return 0; string p = b.Code.Path; if (b is BlockCrop) return 24; if (p.StartsWith("sapling-")) return 34;
             if (p.StartsWith("hay") || p.Contains("thatch") || p.StartsWith("slantedroofing") && (p.Contains("reed") || p.Contains("hay") || p.Contains("papyrus"))) return -34; if (p.StartsWith("paperlantern")) return -28;
@@ -47,18 +47,18 @@ namespace WeatherWerks
         void Tick(float dt)
         {
             // In fair weather only this: once in five seconds, how hard it blows where each player is.
-            if (--wait <= 0) { wait = 20; if (holds == null) Weigh(); outside.Clear(); if (allowed > 0) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Blows(e.X, e.Z) is var v && v > Rises) outside.Add((e, v)); }
+            if (--wait <= 0) { wait = 20; if (holds == null) Weigh(); outside.Clear(); if (allowed > 0) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Math.Max(Blows(e.X, e.Z), weather.Hail(e.X, e.Z) > .3 ? Rises + .1 : 0) is var v && v > Rises) outside.Add((e, v)); }
             if (outside.Count == 0) return; long t = System.Diagnostics.Stopwatch.GetTimestamp(); int looks = Math.Min(Each, All / outside.Count); if (looks < 1) looks = 1; int done = 0;
             for (int k = dice.Next(outside.Count), n = outside.Count; n > 0 && done < All; n--, k++) { var (e, v) = outside[k % outside.Count]; Look(e.X, e.Z, v, looks, .25 * Each / looks * Math.Max(1, outside.Count * looks / (double)All)); done += looks; }
             Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
         }
 
         /// <summary>What is reinforced holds. And the places of traders and of the story are not the wind's to take apart.</summary>
-        bool Kept(BlockPos pos) { if ((plumb ??= api.ModLoader.GetModSystem<ModSystemBlockReinforcement>())?.IsReinforced(pos) == true) return true; var all = api.World.Claims.Get(pos); if (all != null) foreach (var c in all) if (string.IsNullOrEmpty(c.OwnedByPlayerUid) && c.OwnedByPlayerGroupUid == 0) return true; return false; }
+        internal bool Kept(BlockPos pos) { if ((plumb ??= api.ModLoader.GetModSystem<ModSystemBlockReinforcement>())?.IsReinforced(pos) == true) return true; var all = api.World.Claims.Get(pos); if (all != null) foreach (var c in all) if (string.IsNullOrEmpty(c.OwnedByPlayerUid) && c.OwnedByPlayerGroupUid == 0) return true; return false; }
         ModSystemBlockReinforcement plumb;
 
         /// <summary>Metres a second in the gusts over open ground here.</summary>
-        public double Blows(double x, double z) => weather.Strength(x, Math.Max(weather.Sea, api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)) + 2, z) * Sky.GameWind * Gusts;
+        public double Blows(double x, double z) => weather.Strength(x, Math.Max(weather.Sea, api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)) + 2, z, false) * Sky.GameWind * Gusts;
 
         /// <summary>So many looks at the tops around a place where the gusts are that strong. Each stands for so many seconds over its share of the ground.</summary>
         public void Look(double x, double z, double gusts, int looks, double weight = .25)
@@ -69,7 +69,9 @@ namespace WeatherWerks
                 int bx = (int)x + dice.Next(-Around, Around + 1), bz = (int)z + dice.Next(-Around, Around + 1), y = a.GetRainMapHeightAt(bx, bz); if (y <= 0) continue; var b = a.GetBlock(at.Set(bx, y, bz)); float hold = b.Id < holds.Length ? holds[b.Id] : 0;
                 // The rain falls through crops, so the map names the ground they stand on.
                 if (hold == 0) { b = a.GetBlock(at.Set(bx, y + 1, bz)); if (b.Id == 0 || (hold = b.Id < holds.Length ? holds[b.Id] : 0) == 0) continue; y++; }
-                if (gusts <= hold) continue; double wind = gusts * weather.Shelter(bx + .5, y, bz + .5); if (wind <= hold) continue;
+                double wind = gusts <= hold ? 0 : gusts * weather.Shelter(bx + .5, y, bz + .5);
+                // Hail comes from above, no wall keeps it off. It beats down crops and breaks the glass of a roof.
+                if ((b is BlockCrop || hold >= 48) && weather.Hail(bx, bz) is > .3 and var hail) wind = Math.Max(wind, hold * (1 + .35 * hail)); if (wind <= hold) continue;
                 // Twice the wind, four times the push. At half as much again as it bears a thing is gone in some minutes.
                 double push = wind * wind / (hold * hold) - 1; if (dice.NextDouble() > push * .1 * weight * 4 || Kept(at)) continue; a.BreakBlock(at, null, b is BlockCrop ? .3f : .6f); Took++;
             }

@@ -21,29 +21,29 @@ namespace WeatherWerks
         public readonly ICoreAPI Api; public readonly WeatherSystemBase Game; public readonly Sky Sky; public readonly int Sea; readonly IGameCalendar calendar;
         public double Now => calendar.TotalDays;
         /// <summary>On the server only.</summary>
-        internal SnowRecord Snow; readonly LandMap land; readonly Storms storms;
+        internal SnowRecord Snow; readonly LandMap land; readonly Storms storms; public Storms Bolts => storms;
         /// <summary>What a storm does to things. On the server only.</summary>
-        public readonly Force Force;
+        public readonly Force Force; public readonly Tornado Tornado;
         /// <summary>Milliseconds that the record of the snow has taken so far, on a thread of its own.</summary>
         public double Beside => Snow?.Beside ?? 0;
         /// <summary>The map of the land around has arrived, or there is none to wait for.</summary>
         public bool HasLand => land == null || land.Known > 0;
         /// <summary>Waits until the record of the snow is as far as it can get now.</summary>
         public void Settle() => Snow?.Settle();
-        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); }
+        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
             Api = api; Game = game; calendar = api.World.Calendar; Sea = api.World.SeaLevel; var config = api.World.Config;
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
-            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); Force = new Force(server, this); }
+            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); Force = new Force(server, this); Tornado = new Tornado(server, this); }
             Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News);
         }
 
         // ------------------------------------------------------------ what was worked out already
 
-        struct Cell { public long X, Z, T; public int Age; public Mass Mass; public Ground Ground; public Cover Cover; public double For, Climate, Shade; }
+        struct Cell { public long X, Z, T; public int Age; public Mass Mass; public Ground Ground; public Cover Cover; public double For, Climate, Shade; public bool Asked; public Twister Twist; }
         const int Cells = 512; readonly ThreadLocal<Cell[]> cells = new(() => new Cell[Cells]); int age = 1; float? ordered;
         /// <summary>After somebody changed the weather itself: a trial, or a command.</summary>
         public void Forget() => Interlocked.Increment(ref age);
@@ -54,7 +54,7 @@ namespace WeatherWerks
         {
             long cx = (long)Math.Floor(x) >> 4, cz = (long)Math.Floor(z) >> 4, ct = (long)Math.Floor(days * 1440);
             ref Cell c = ref cells.Value[(int)((ulong)(cx * 73856093 ^ cz * 19349663 ^ ct * 83492791) % Cells)];
-            if (c.Age != age || c.X != cx || c.Z != cz || c.T != ct) { if (Sky.Shift != Game.RainCloudDaysOffset) { Sky.Shift = Game.RainCloudDaysOffset; Forget(); } c.X = cx; c.Z = cz; c.T = ct; c.Age = age; c.For = c.Climate = c.Shade = double.NaN; c.Mass = Sky.At((cx << 4) + 8, (cz << 4) + 8, (ct + .5) / 1440); c.Ground = Sky.Under(c.Mass, (cx << 4) + 8, (cz << 4) + 8, (ct + .5) / 1440); }
+            if (c.Age != age || c.X != cx || c.Z != cz || c.T != ct) { if (Sky.Shift != Game.RainCloudDaysOffset) { Sky.Shift = Game.RainCloudDaysOffset; Forget(); } c.X = cx; c.Z = cz; c.T = ct; c.Age = age; c.For = c.Climate = c.Shade = double.NaN; c.Asked = false; c.Twist = null; c.Mass = Sky.At((cx << 4) + 8, (cz << 4) + 8, (ct + .5) / 1440); c.Ground = Sky.Under(c.Mass, (cx << 4) + 8, (cz << 4) + 8, (ct + .5) / 1440); }
             return ref c;
         }
 
@@ -79,12 +79,15 @@ namespace WeatherWerks
         double Climate(ref Cell c) { if (double.IsNaN(c.Climate)) { if (Api.World.BlockAccessor.GetClimateAt(new BlockPos((int)(c.X << 4) + 8, Sea, (int)(c.Z << 4) + 8, 0), EnumGetClimateMode.WorldGenValues) is not { } map) return .5; c.Climate = map.Rainfall; } return c.Climate; }
 
         /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south.</summary>
-        public void Wind(double x, double y, double z, out double east, out double south)
+        public void Wind(double x, double y, double z, out double east, out double south, bool twister = true)
         {
             double days = Now, above = Math.Max(0, y - Sea); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, .5, c.Ground).Shade; } else c.Shade = 0;
             Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); double k = Sky.Gust(c.Mass, x, z, days, above) / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
-            east *= k; south *= k;
+            east *= k; south *= k; if (twister && Twist(ref c) is { } w) { double e = 0, s = 0, up = 0; w.AddTo(x, z, days, y - Sea, ref e, ref s, ref up); east += e / Sky.GameWind; south += s / Sky.GameWind; }
         }
+        /// <summary>The tornado that can be felt from this square, if there is one.</summary>
+        Twister Twist(ref Cell c) { if (!c.Asked) { c.Asked = true; var one = found.Value; c.Twist = Sky.Twisters((c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, 160, one) > 0 ? one[0] : null; } return c.Twist; }
+        readonly ThreadLocal<Twister[]> found = new(() => new Twister[2]);
 
         /// <summary>Relative humidity, 0 to 1, for air of this temperature.</summary>
         public double Humidity(double x, double z, double days, double celsius) { ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w); return Sky.Humidity(celsius, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground)); }
@@ -92,11 +95,14 @@ namespace WeatherWerks
         /// <summary>How thundery it is here now, 0 to 1. Too cold for thunder it is snow.</summary>
         public double Thunder(double x, double z) { double days = Now; ref Cell c = ref At(x, z, days); double t = Cover(x, z, days, Climate(ref c)).Thunder; return t < .05 || Sky.Globe.Usual(days, c.Mass.Degrees.V) + c.Mass.Warmth.V < 5 ? 0 : t; }
 
+        /// <summary>Hail instead of rain, 0 to 1.</summary>
+        public double Hail(double x, double z) { double days = Now; ref Cell c = ref At(x, z, days); return Cover(x, z, days, Climate(ref c)).Hail; }
+
         /// <summary>And upwards, over sunny ground, slopes and under thunderclouds. The land below is what the game has there now.</summary>
         public double Up(double x, double y, double z)
         {
             double days = Now, above = y - Math.Max(Sea, Api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)); if (above <= 0) return 0; ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w);
-            return Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above) / Sky.GameWind;
+            double up = Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above); if (Twist(ref c) is { } t) { double e = 0, s = 0; t.AddTo(x, z, days, above, ref e, ref s, ref up); } return up / Sky.GameWind;
         }
         static readonly int[] upwind = { 2, 4, 7, 11, 17, 26 };
         /// <summary>How much of the wind gets to somebody or something here, 0 to 1: less under a roof, and less behind a wall, a wood or a hill, up to ten times as far away as it is high.</summary>
@@ -106,6 +112,6 @@ namespace WeatherWerks
             foreach (int far in upwind) { double high = a.GetRainMapHeightAt((int)(x - e * far), (int)(z - s * far)) + 1 - y; if (high > .5) hide = Math.Max(hide, Sums.Clamp01((10 * high / far - 1) / 4)); }
             return left * (1 - .8 * hide);
         }
-        public double Strength(double x, double y, double z) { Wind(x, y, z, out double e, out double s); return Math.Sqrt(e * e + s * s); }
+        public double Strength(double x, double y, double z, bool twister = true) { Wind(x, y, z, out double e, out double s, twister); return Math.Sqrt(e * e + s * s); }
     }
 }

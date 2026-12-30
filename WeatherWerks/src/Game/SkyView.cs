@@ -39,7 +39,7 @@ namespace WeatherWerks
         // ------------------------------------------------------------ the air where the player is
 
         /// <summary>Clouds at the player, drawn out over a few seconds.</summary>
-        double deck, tower, rain, gap; double level = double.NaN; double driftX, driftZ, mist, inCloud, floor; float strength;
+        double deck, tower, rain, gap, hail, white; double level = double.NaN; double driftX, driftZ, mist, inCloud, floor; float strength;
 
         /// <summary>Blocks above the sea where the clouds hang. The land around lifts them with it.</summary>
         public double Level => level;
@@ -51,7 +51,7 @@ namespace WeatherWerks
         {
             var p = api.World.Player?.Entity?.Pos; if (p == null) return; double days = weather.Now, w = RainOf(p.X, p.Z), k = Math.Min(1, dt / 3);
             ref readonly var m = ref weather.Mass(p.X, p.Z, days); var c = weather.Cover(p.X, p.Z, days, w);
-            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
+            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; hail = c.Hail; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
             // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
             double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Ceiling(gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
             if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
@@ -61,8 +61,20 @@ namespace WeatherWerks
             weather.Wind(p.X, Math.Max(p.Y, weather.Sea), p.Z, out double le, out double ls); double lx = LeanX + le * dt * 3, lz = LeanZ + ls * dt * 3, ll = Math.Sqrt(lx * lx + lz * lz); if (ll > .01) { LeanX = (float)(lx / ll); LeanZ = (float)(lz / ll); }
             // Fog lies on the ground when the air is full and hardly moves. Rain washes it out. And who climbs into the cloud has it around.
             double ground = api.World.BlockAccessor.GetRainMapHeightAt((int)p.X, (int)p.Z) - weather.Sea, slow = weather.Strength(p.X, weather.Sea + 2, p.Z) * Sky.GameWind; mist += (Step(gap, 1.25, .62) * (1 - Step(slow, 2.5, 6)) * (1 - Step(c.Rain, 0, .06)) - mist) * k; floor = k >= 1 ? ground : floor + Math.Clamp(ground - floor, -4 * dt, 4 * dt);
-            inCloud = deck * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + 24, level + 34)); Far(p, dt);
+            inCloud = deck * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + 24, level + 34)); Far(p, dt); if ((blown -= dt) <= 0) { blown = 1; whiter = White(p, c.Rain); } white += (whiter - white) * Math.Min(1, dt / 2);
         }
+
+        float blown; double whiter;
+        /// <summary>A blizzard, 0 to 1: below zero a strong wind lifts dry snow from the ground, and what falls flies past level. Then one hardly sees one's own hand.</summary>
+        double White(Vintagestory.API.Common.Entities.EntityPos p, double falls)
+        {
+            double wind = strength * Sky.GameWind, blow = Step(wind, 8, 17); if (blow <= 0) return 0; var a = api.World.BlockAccessor; double cold = 1 - Step(a.GetClimateAt(p.AsBlockPos, EnumGetClimateMode.NowValues)?.Temperature ?? 9, -2.5, .5); if (cold <= 0) return 0;
+            int lies = 0; var at = new BlockPos(0); for (int i = 0; i < 9; i++) { int x = (int)p.X + (i % 3 - 1) * 14, z = (int)p.Z + (i / 3 - 1) * 14, y = a.GetRainMapHeightAt(x, z); if (a.GetBlock(at.Set(x, y, z)).BlockMaterial == EnumBlockMaterial.Snow || a.GetBlock(at.Set(x, y + 1, z)) is { } b && (b.BlockMaterial == EnumBlockMaterial.Snow || b.snowLevel > 0) || a.GetBlock(at.Set(x, y, z)).snowLevel > 0) lies++; }
+            // In a cellar or a cave there is none of it.
+            return blow * cold * Math.Min(1, .75 * lies / 9 + Step(falls, .05, .4) * .6) * (1 - Step(a.GetRainMapHeightAt((int)p.X, (int)p.Z) - p.Y, 3, 9));
+        }
+        /// <summary>For trials: how much of a blizzard there is.</summary>
+        public double Blizzard => white;
 
         float wait;
         /// <summary>A storm that has not come yet is heard and seen from far off: a rumble and a glow on the clouds, weaker the further away it is.</summary>
@@ -78,8 +90,8 @@ namespace WeatherWerks
         {
             if (reader != ((WeatherSystemClient)weather.Game).WeatherDataAtPlayer) return; var d = reader.BlendedWeatherData; var a = d.Ambient; float grey = (float)Clamp01(Math.Max(.55 * deck + .45 * rain, .9 * tower)), damp = (float)Sky.Humidity(15, gap);
             a.SceneBrightness.Set(1 - .33f * grey, 1); a.FogBrightness.Set(1 - .42f * grey, 1); a.CloudBrightness.Set(1, 1); a.CloudDensity.Set((float)deck, 1);
-            a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FogDensity.Value += (float)(.045 * inCloud + .004 * mist); a.FlatFogDensity.Set(-.16f * (float)mist, 1); a.FlatFogYPos.Set((float)(floor + 7), 1);
-            d.nearLightningRate = d.distantLightningRate = 0; d.lightningMinTemp = 5; d.snowThresholdTemp = 1.5f; d.BlendedPrecType = d.nowPrecType = EnumPrecipitationType.Auto; d.curWindSpeed.X = strength;
+            a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FogDensity.Value += (float)(.045 * inCloud + .004 * mist + .06 * white); a.FlatFogDensity.Set(-.16f * (float)mist, 1); a.FlatFogYPos.Set((float)(floor + 7), 1);
+            d.nearLightningRate = d.distantLightningRate = 0; d.lightningMinTemp = 5; d.snowThresholdTemp = 1.5f; d.BlendedPrecType = d.nowPrecType = hail > .3 ? EnumPrecipitationType.Hail : EnumPrecipitationType.Auto; d.curWindSpeed.X = strength;
         }
 
         // ------------------------------------------------------------ how dry the land is under each cloud

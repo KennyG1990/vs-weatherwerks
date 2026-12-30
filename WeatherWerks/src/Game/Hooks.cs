@@ -25,7 +25,7 @@ namespace WeatherWerks
             // Server and client of one player start and stop on threads of their own.
             lock (Id) {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
-            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(Force.Push), typeof(Force.Often), typeof(Force.Chill), typeof(OneAtATime), typeof(NewLand.Read));
+            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Hail), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(Force.Push), typeof(Force.Often), typeof(Force.Chill), typeof(OneAtATime), typeof(NewLand.Read));
             if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo), typeof(Streaks), typeof(Drops), typeof(Snow)); }
             }
         }
@@ -56,6 +56,13 @@ namespace WeatherWerks
                 var w = Weather.Of(__instance.api); if (w == null || __instance.OverridePrecipitation.HasValue) return true;
                 ref readonly var c = ref w.Cover(posX, posZ, totalDays, conds?.Rainfall ?? .5); __result = (float)(c.Rain > 0 ? .5 + c.Rain : .49 * Math.Max(c.Deck, c.Tower)); return false;
             }
+        }
+
+        /// <summary>The game has hail, with its look, its sound and what it does to whoever stands in it. It falls where the air says.</summary>
+        [HarmonyPatch(typeof(WeatherDataReader), nameof(WeatherDataReader.GetPrecType))] static class Hail
+        {
+            static readonly AccessTools.FieldRef<WeatherDataReaderBase, ICoreAPI> api = AccessTools.FieldRefAccess<WeatherDataReaderBase, ICoreAPI>("api");
+            static bool Prefix(WeatherDataReader __instance, Vec3d pos, ref EnumPrecipitationType __result) { var w = Weather.Of(api(__instance)); if (w == null) return true; __result = w.Hail(pos.X, pos.Z) > .3 ? EnumPrecipitationType.Hail : EnumPrecipitationType.Auto; return false; }
         }
 
         /// <summary>Air from elsewhere brings its warmth or cold along.</summary>

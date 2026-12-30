@@ -59,6 +59,7 @@ def weathers():
 def snow():
     do("/wt goto 58 0", "DONE", 150); do("/wt date 0.6 11", "DONE"); time.sleep(8)
     for name, a in (("west", "0 -300"), ("east", "300 380")): do(f"/wt put -24 420 6 {a}", "DONE"); time.sleep(9); do(".wtsway", "SWAY", 10); [shot(f"snow-{name}-{y}", y, -6, 1) for y in (0, 90, 180, 270)]
+    do("/wt put -40 420 12 -330 -200", "DONE"); time.sleep(8); do("/wt say", "DONE"); shot("blizzard", 30, 0, 1); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); shot("blizzard-over", 30, 0, 1)
     do("/wt put -22 420 12 420 60", "DONE"); [(do("/wt hours 3", "DONE"), time.sleep(5)) for _ in range(4)]; do("/time set 12:00"); time.sleep(6); do("/wt say", "DONE"); shot("snow-lies", 30, -25, 1)
 def ranges():
     do("/wt date 6.2 13", "DONE"); do("/wt range find", "DONE", 60)
@@ -69,6 +70,17 @@ def lands():
     do("/wt date 6.2 11", "DONE"); do("/wt real", "DONE")
     for name, lat, east in (("desert", 27, 0), ("rainforest", 3, 0), ("north", 60, 0)):
         do(f"/wt goto {lat} {east}", "DONE", 150); time.sleep(14); do("/time set 11:00"); shot(name, 30, -4, 3); shot(name + "-far", 210, -4, 2); do("/wt say", "DONE")
+def twisters():
+    """A tornado from far to over the player, what it does to a body and to things, a waterspout, hail, and a typhoon with its eye."""
+    do("/wt goto 42 0", "DONE", 150); do("/wt date 5.5 15", "DONE"); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(4)
+    for name, far in (("far", 260), ("near", 90), ("close", 45)): do(f"/wt twister {far} 0 75 8", "DONE"); time.sleep(2.5); shot(f"tornado-{name}", 270, -8, 1); shot(f"tornado-{name}-up", 270, -30, 1)
+    do("/gamemode survival"); do("/wt twister 60 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), cb1.save_shot_fast(shots / f"tornado-over-{i}.png"), time.sleep(1.2)) for i in range(14)]
+    do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative"); do("/wt goto 42 0", "DONE", 150); do("/gamemode survival"); do("/wt cellar", "DONE"); do("/wt twister 30 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), time.sleep(2)) for _ in range(6)]; do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative")
+    do("/wt goto 42 0", "DONE", 150); do("/wt twister 70 0 40 4 0 1", "DONE"); time.sleep(2.5); shot("spout", 270, -8, 1); do("/wt twister 0 0 0 0", "DONE")
+def typhoon():
+    do("/wt goto 20 0", "DONE", 150); do("/wt date 8 12", "DONE")
+    for name, a in (("ahead", "420 0 65"), ("rain", "120 0 65"), ("wall", "46 0 65"), ("eye", "0 0 65")): do(f"/wt typhoon {a}", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsight", "SIGHT", 10); shot(f"typhoon-{name}", 30, 0, 1); shot(f"typhoon-{name}-up", 30, 40, 1)
+    do("/wt typhoon 0 0 0", "DONE"); do("/wt real", "DONE")
 def ships():
     """With Atlas Core, Horizons & Hulls and its practice harbour, given in MORE."""
     do("/time set 12:00"); time.sleep(10)
@@ -78,7 +90,7 @@ def one(p):
     say("----", p)
     try: PARTS[p]()
     except Exception as e: say("FAIL", p, "broke off:", repr(e)[:300]); slow()
-PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships")}
+PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "twisters", "typhoon")}
 world = ("atlas-ship-test-" if "ships" in sys.argv[1:] else "weather-test-") + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:
     h.ready(world); say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)

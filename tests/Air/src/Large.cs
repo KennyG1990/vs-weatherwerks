@@ -46,7 +46,7 @@ static partial class Program
         // Ten places, five years each at one look an hour: rain, days with rain, and how much warmer or colder than usual.
         var places = new[] { (4.0, .9), (12, .6), (25, .1), (30, .3), (38, .5), (45, .5), (50, .7), (57, .4), (66, .6), (-45, .5) };
         var rows = new string[places.Length]; var off = new double[places.Length]; var hot = new double[places.Length]; var wets = new double[places.Length];
-        Parallel.For(0, places.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
+        Parallel.For(0, places.Length, new ParallelOptions { MaxDegreeOfParallelism = Threads }, k =>
         {
             var (deg, W) = places[k]; double z = At(globe, deg), rain = 0, wet = 0, warm = 0, spells = 0; int n = 0; bool was = false;
             for (int s = 0; s < 8; s++) { var sky = new Sky(World(100 + s)); for (double t = 500; t < 500 + 108; t += 1 / 24.0) { double x = Mid + s * 5000; var m = sky.At(x, z, t); double r = Sky.Falls(sky.Wet(m, x, z, t, W, g, out _)); rain += r; warm += m.Warmth.V; if (r > .02) { wet++; if (!was) spells++; } was = r > .02; n++; } }
@@ -68,7 +68,7 @@ static partial class Program
         foreach (double deg in new[] { 12.0, 30, 45, 57, 66 })
         {
             const int worlds = 40; var n = new int[3]; var most = 0.0; object gate = new(); double[] from = { 24, 34, 48 };
-            Parallel.For(0, worlds, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
+            Parallel.For(0, worlds, new ParallelOptions { MaxDegreeOfParallelism = Threads }, k =>
             {
                 var sky = new Sky(World(900 + k)); double z = At(sky.Globe, deg), top = 0; var mine = new int[3]; var last = new[] { -9.0, -9, -9 };
                 for (double t = 500; t < 608; t += 1 / 24.0) { var m = sky.At(Mid, z, t); sky.Wind(m, t, 2, 0, out double e, out double s); double v = Math.Sqrt(e * e + s * s) * 1.4 * sky.Gust(m, Mid, z, t, 2); top = Math.Max(top, v); for (int i = 0; i < 3; i++) if (v > from[i]) { if (t - last[i] > .5) mine[i]++; last[i] = t; } }
@@ -95,7 +95,7 @@ static partial class Program
     {
         const int N = 40000; var text = new StringBuilder("namespace WeatherWerks.Air\n{\n    /// <summary>Written by <c>tests/Air/run.py calibrate</c>, not by hand. Each row is five degrees further from the equator, each number a tenth wetter climate.</summary>\n    public static class RainTable\n    {\n        public const int Bands = 19;\n        public static readonly double[,] Bar =\n        {\n");
         var rows = new string[19]; var g = new Ground();
-        Parallel.For(0, 19, new ParallelOptions { MaxDegreeOfParallelism = 6 }, b =>
+        Parallel.For(0, 19, new ParallelOptions { MaxDegreeOfParallelism = Threads }, b =>
         {
             var line = new List<string>(); for (int c = 0; c < 11; c++)
             {

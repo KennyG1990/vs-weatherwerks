@@ -10,6 +10,8 @@ namespace WeatherWerks.Air
         public double Deck, Veil, Heaps, Tower;
         /// <summary>Rain or snow as the game counts it, and thunder.</summary>
         public double Rain, Thunder;
+        /// <summary>Hail from the heart of the tallest towers, where the updraft carries drops up into the frost again and again. In warm countries it melts on its way down.</summary>
+        public double Hail;
         /// <summary>How far the air is from raining, see <see cref="Sky.Wet"/>.</summary>
         public double Wet;
         /// <summary>How much of the sun they take away.</summary>
@@ -25,13 +27,14 @@ namespace WeatherWerks.Air
         {
             double ready = Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), large = Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain), tower = Showers(ready, x, z, t, out double thunder);
             var c = new Cover { Wet = large + tower, Thunder = thunder, Tower = Clamp01(tower), Veil = Clamp01(m.Veil) }; c.Rain = Falls(c.Wet);
+            if (thunder > .5) { double warm = Globe.Usual(t, m.Degrees.V) + m.Warmth.V; c.Hail = Step(thunder, .52, .85) * Step(warm, 7, 12) * (1 - Step(warm, 23, 30)); }
             c.Deck = Math.Max(Step(large, -.2 + .12 * climateRain, -.02), .85 * Clamp01(m.Sheet));
             double day = Step(Globe.Warmth(Globe.Hour(t)), .2, .8), damp = Step(climateRain, .08, .7); c.Heaps = Clamp01((.12 + .55 * Clamp01(ready) + .35 * Math.Min(1, m.Polar)) * (.35 + .65 * Math.Max(day, g.Water)) * (.25 + .75 * damp) * (1 - .8 * m.Sinking));
             return c;
         }
 
         /// <summary>Somebody ordered rain or dry weather, from -1 to 1. The sky goes along with it.</summary>
-        public static void Ordered(ref Cover c, double v) { c.Rain = Clamp01(v); c.Deck = Step(v, -.35, .02); c.Tower = c.Thunder = 0; c.Veil *= 1 - c.Deck; c.Heaps *= 1 - c.Deck; c.Wet = v; }
+        public static void Ordered(ref Cover c, double v) { c.Rain = Clamp01(v); c.Deck = Step(v, -.35, .02); c.Tower = c.Thunder = c.Hail = 0; c.Veil *= 1 - c.Deck; c.Heaps *= 1 - c.Deck; c.Wet = v; }
 
         /// <summary>The tile of cloud with this number in the field that drifts with the wind. The same tile keeps its shape while the weather changes it.</summary>
         public Tile Look(in Cover c, double px, double pz)

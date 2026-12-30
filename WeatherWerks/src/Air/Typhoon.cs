@@ -64,7 +64,7 @@ namespace WeatherWerks.Air
     {
         const int Kept = 1500; readonly ConcurrentDictionary<(long, long, long), Typhoon> storms = new();
         /// <summary>The map of the land has news, so ways over land and sea have to be looked at again.</summary>
-        public void LandChanged() { storms.Clear(); System.Threading.Interlocked.Increment(ref stormAge); }
+        public void LandChanged() { storms.Clear(); twisters.Clear(); System.Threading.Interlocked.Increment(ref stormAge); }
         int stormAge;
         /// <summary>For trials: this storm and no other.</summary>
         public Typhoon OnlyStorm;

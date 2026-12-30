@@ -5,11 +5,11 @@ namespace WeatherWerks.Air
 {
     public sealed partial class Sky
     {
-        /// <summary>How many degrees the dew point lies below the mean temperature of the day: 3 in a rain forest, 20 in a desert. Air from the sea is damper, sinking air, air from the pole and air behind a range are drier, and rain fills it up.</summary>
+        /// <summary>How many degrees the dew point lies below the mean temperature of the day: 3 in a rain forest, 20 in a desert. Air from the sea and under a trough of the long waves is damper, sinking air, air from the pole and air behind a range are drier, and rain fills it up.</summary>
         public double Spread(in Mass m, double t, double climateRain, double wet, in Ground g = default)
         {
             double s = (3.5 + 24 * Math.Pow(1 - Clamp01(climateRain), 1.6)) * (.75 + .25 * Globe.Summer(t, m.Degrees.V));
-            s *= (1 - .45 * Math.Min(1, m.Tropical)) * (1 + .4 * Math.Min(1, m.Polar) + .4 * m.Sinking) * (1 - .3 * g.Sea) * (1 + .35 * g.Lee);
+            s *= (1 - .45 * Math.Min(1, m.Tropical)) * (1 + .4 * Math.Min(1, m.Polar) + .4 * m.Sinking + .035 * Math.Min(0, m.Ridge)) * (1 - .3 * g.Sea) * (1 + .35 * g.Lee);
             return Mix(s, Math.Min(s, 1), Step(wet, -.35, .15));
         }
 

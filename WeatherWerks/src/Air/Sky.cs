@@ -86,7 +86,7 @@ namespace WeatherWerks.Air
         {
             var m = new Mass { Degrees = Globe.Degrees(z) }; if (NoBelts) m.Pressure = 1013; else Belts(ref m, t);
             t += Shift; if (Only != null) { foreach (var w in Only) w.AddTo(ref m, x, z, t, Globe.KmPerBlock); OnlyStorm?.AddTo(ref m, x, z, t, Globe); return m; }
-            ref var n = ref Around(x, z, t); for (int i = 0; i < n.Count; i++) n.List[i].AddTo(ref m, x, z, t, Globe.KmPerBlock); for (int i = 0; i < n.Storms; i++) n.StormList[i].AddTo(ref m, x, z, t, Globe);
+            LongWaves(ref m, x, z, t); ref var n = ref Around(x, z, t); for (int i = 0; i < n.Count; i++) n.List[i].AddTo(ref m, x, z, t, Globe.KmPerBlock); for (int i = 0; i < n.Storms; i++) n.StormList[i].AddTo(ref m, x, z, t, Globe);
             return m;
         }
 
@@ -137,6 +137,10 @@ namespace WeatherWerks.Air
             return r * (.25 + .75 * Step(climateRain, .05, .65));
         }
 
+        sealed class RowAt { public long Row; public double Travel; } readonly RowAt[] rows = new RowAt[64];
+        /// <summary>How fast the clouds of a row go. It never changes, so it is worked out once.</summary>
+        double RowTravel(long row) { ref RowAt r = ref rows[row & 63]; var known = r; if (known == null || known.Row != row) r = known = new RowAt { Row = row, Travel = Travel(Globe.Degrees((row + .5) * Pitch).V) }; return known.Travel; }
+
         const double Pitch = 460, CellLife = .15;
         /// <summary>Single clouds that rain by themselves, each with its place, its size and its hour or three. How many of them grow, and how high, follows from <see cref="Ready"/>. Gives rain (0 to 1.3) and thunder (0 to 1).</summary>
         public double Showers(double ready, double x, double z, double t, out double thunder)
@@ -144,7 +148,7 @@ namespace WeatherWerks.Air
             t += Shift; thunder = 0; if (ready < .06) return 0; double sum = 0; long row0 = (long)Math.Floor(z / Pitch);
             for (long row = row0 - 1; row <= row0 + 1; row++)
             {
-                double drift = Travel(Globe.Degrees((row + .5) * Pitch).V) * t; long slot0 = (long)Math.Floor((x - drift) / Pitch);
+                double drift = RowTravel(row) * t; long slot0 = (long)Math.Floor((x - drift) / Pitch);
                 for (long slot = slot0 - 1; slot <= slot0 + 1; slot++)
                 {
                     ulong h = Dice(Globe.Seed, row, slot, 5, 5); double start = Next(ref h); long life = (long)Math.Floor(t / CellLife + start); double age = t / CellLife + start - life;

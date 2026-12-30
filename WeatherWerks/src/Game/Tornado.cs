@@ -1,0 +1,61 @@
+using System;
+using System.Collections.Generic;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+using WeatherWerks.Air;
+
+namespace WeatherWerks
+{
+    /// <summary>What a tornado does on the server: it throws creatures and loose things about and tears up what is not fast. While none is near a player this only looks once in five seconds.</summary>
+    public sealed class Tornado : IDisposable
+    {
+        const int Most = 3, Looks = 14, Breaks = 4;
+        readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Twister[] found = new Twister[4]; readonly List<Twister> near = new(); readonly Random dice = new(); readonly BlockPos at = new(0); float[] loose; int wait, beat;
+        public int Took { get; private set; } public double Spent { get; private set; }
+
+        public Tornado(ICoreServerAPI api, Weather weather) { this.api = api; this.weather = weather; listener = api.Event.RegisterGameTickListener(Tick, 100); }
+        public void Dispose() => api.Event.UnregisterGameTickListener(listener);
+
+        void Tick(float dt)
+        {
+            if (--wait <= 0) { wait = 50; near.Clear(); if (Force.Allowed(api) > 0) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e) { int n = weather.Sky.Twisters(e.X, e.Z, weather.Now, 260, found); for (int i = 0; i < n && near.Count < Most; i++) if (!near.Contains(found[i])) near.Add(found[i]); } }
+            if (near.Count == 0) return; long t = System.Diagnostics.Stopwatch.GetTimestamp(); beat++;
+            foreach (var w in near) { Throw(w, Math.Min(dt, .25f)); if (beat % 3 == 0) Tear(w); } Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+        }
+
+        /// <summary>Animals and things that lie about. Players are moved on their own computer.</summary>
+        public void Throw(Twister w, float dt)
+        {
+            double now = weather.Now; if (w.Power(now) <= 0) return; w.Where(now, out double x, out double z); int y = api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z); if (y <= 0) return;
+            foreach (var e in api.World.GetEntitiesAround(new Vec3d(x, y + 15, z), (float)(4 * w.Core), 60, e => e is EntityItem || e is EntityAgent && e is not EntityPlayer)) Pull(api, weather, w, e, now, dt);
+        }
+
+        /// <summary>One body in the wind of the tornado. 70 metres a second carry it along with 12 blocks a second. What is under a roof or in a hole is left alone.</summary>
+        public static bool Pull(ICoreAPI api, Weather weather, Twister w, Entity e, double now, float dt)
+        {
+            var p = e.Pos; int roof = api.World.BlockAccessor.GetRainMapHeightAt((int)p.X, (int)p.Z); if (roof > p.Y + 1.2) return false; double x = 0, z = 0, up = 0; w.AddTo(p.X, p.Z, now, p.Y - roof, ref x, ref z, ref up); double v = Math.Sqrt(x * x + z * z + up * up); if (v < 18) return false;
+            double k = Math.Min(1, dt * 5 * Math.Min(1.5, v * v / 2000)), to = 12.0 / 70 / 60; p.Motion.X += (x * to - p.Motion.X) * k; p.Motion.Z += (z * to - p.Motion.Z) * k; p.Motion.Y += Math.Max(0, up * to * 1.3 - p.Motion.Y) * k + Vintagestory.API.Config.GlobalConstants.GravityPerSecond * dt * Math.Min(1, up / 22); return true;
+        }
+
+        /// <summary>Metres a second that it takes to tear a block loose. Nothing for what stays.</summary>
+        float Loose(Block b)
+        {
+            int all = Force.Allowed(api); if (b?.Code == null || b.Id == 0 || all == 0) return 0; float storm = Math.Abs(Force.Holds(b)); if (storm > 1000) storm = all > 1 ? storm - 1000 : 0; else if (storm > 0 && all == 1 && Force.Holds(b) < 0) storm = 0; if (storm > 0) return storm;
+            if (b.BlockMaterial == EnumBlockMaterial.Leaves) return 40; if (b.BlockMaterial == EnumBlockMaterial.Plant && b.Replaceable > 500) return 28; string p = b.Code.Path; return all > 2 && b.BlockMaterial == EnumBlockMaterial.Wood && !p.StartsWith("log") ? 62 : 0;
+        }
+
+        /// <summary>A few looks at what stands on top within the strong wind, and at most four blocks torn.</summary>
+        public void Tear(Twister w)
+        {
+            var a = api.World.BlockAccessor; double now = weather.Now; w.Where(now, out double x, out double z); if (loose == null) { loose = new float[api.World.Blocks.Count]; for (int i = 0; i < loose.Length; i++) loose[i] = Loose(api.World.Blocks[i]); }
+            for (int i = 0, broke = 0; i < Looks && broke < Breaks; i++)
+            {
+                double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2, bx = x + r * Math.Cos(turn), bz = z + r * Math.Sin(turn); int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) continue; double e = 0, s = 0, up = 0; w.AddTo(bx, bz, now, 1, ref e, ref s, ref up); double v = Math.Sqrt(e * e + s * s + up * up);
+                float hold = 0; Block b = null; for (int up1 = 1; up1 >= 0 && hold == 0; up1--) { b = a.GetBlock(at.Set((int)bx, y + up1, (int)bz)); hold = b.Id < loose.Length ? loose[b.Id] : 0; } if (hold == 0 || v < hold || weather.Force.Kept(at)) continue;
+                a.BreakBlock(at, null, b.BlockMaterial is EnumBlockMaterial.Leaves or EnumBlockMaterial.Plant ? .08f : .5f); Took++; broke++;
+            }
+        }
+    }
+}
