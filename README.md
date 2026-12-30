@@ -144,7 +144,8 @@ You can put WeatherWerks into a world that you already have.
 - [Direction](docs/NORTH-STAR.md) · [How we work](PROJECT-ADAPTER.md) · [Checks](tests/README.md)
 - `python tools/build.py` builds the mod against an installed game. `python tests/run.py` runs the checks.
 - Other mods need nothing from us: ask the game for wind, rain, temperature as you always do, and you get this weather. The wind now has a north, a south and an up.
-- A storm leaves the blocks of other mods alone. To let it take one of yours, give it `attributes: { weatherwerksHolds: 36 }`, the strongest gust in metres a second that it bears.
+- A storm takes crops and saplings, a tornado leaves as well, whichever mod they come from. Every other block of another mod stays.
+- A block of yours can say what it bears: `attributes: { weatherwerksHolds: 36 }` is the strongest gust in metres a second. With it a storm takes blocks that would stay, and spares crops that would go. 999 means that it always stays. About half of what goes is dropped as an item.
 
 </details>
 

@@ -28,6 +28,8 @@ namespace WeatherWerks
         const int Each = 12, All = 16, Around = 48; const double Rises = 24;
         /// <summary>What breaks things is the gust of a few seconds. Over open land it is this much more than the wind of ten minutes.</summary>
         public const double Gusts = 1.4;
+        /// <summary>What a crop bears and what a pane of glass bears, in metres a second.</summary>
+        const float Crop = 24, Pane = 48;
         readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Random dice = new(); readonly BlockPos at = new(0); readonly List<(EntityPos Pos, double Wind)> outside = new(); float[] holds; int wait, allowed;
         /// <summary>Blocks that the wind took since the start, and milliseconds that all of this has cost.</summary>
         public int Took { get; private set; } public double Spent { get; private set; }
@@ -41,15 +43,17 @@ namespace WeatherWerks
             float h = Holds(b); return h > 1000 ? all > 2 ? h - 1000 : 0 : h < 0 ? all > 1 ? -h : 0 : all > 0 ? h : 0;
         }
         // The game counts paintings in caves and the nests of locusts as cloth too.
-        static readonly string[] cloth = { "linen", "wool", "leather", "rug", "rushmat", "smallcarpet", "mediumcarpet", "largecarpet", "carpet" };
+        static readonly string[] cloth = { "linen", "wool", "leather", "rug", "rushmat", "smallcarpet", "mediumcarpet" };
         // Below zero: a light thing and no plant. Above a thousand: only where everything may go.
         static float Holds(Block b)
         {
-            if (b?.Code == null || b.Id == 0) return 0; string p = b.Code.Path; if (b is BlockCrop) return 24; if (p.StartsWith("sapling-")) return 34;
-            // What another mod has built stays, unless its maker says how strong a gust it bears. And nothing goes that holds something.
-            float says = b.Attributes?["weatherwerksHolds"].AsFloat(0) ?? 0; if (says > 0) return -Math.Min(says, 999); if (b.Code.Domain != "game" || b.EntityClass != null && !p.StartsWith("sign")) return 0;
+            if (b?.Code == null || b.Id == 0) return 0; string p = b.Code.Path; bool sprout = p.StartsWith("sapling-");
+            // Whoever made a block may say how strong a gust it bears, of a crop as well. 999 is more than there ever is.
+            float says = b.Attributes?["weatherwerksHolds"].AsFloat(0) ?? 0; if (says > 0) return Math.Min(says, 999) * (b is BlockCrop || sprout ? 1 : -1); if (b is BlockCrop) return Crop; if (sprout) return 34;
+            // What another mod has built stays. And nothing goes that holds something.
+            if (b.Code.Domain != "game" || b.EntityClass != null && !p.StartsWith("sign")) return 0;
             if (p.StartsWith("hay") || p.Contains("thatch") || p.StartsWith("slantedroofing") && (p.Contains("reed") || p.Contains("hay") || p.Contains("papyrus"))) return -34; if (p.StartsWith("paperlantern")) return -28;
-            if (b.BlockMaterial == EnumBlockMaterial.Cloth && cloth.Any(p.StartsWith)) return -36; if (Glass(b)) return -48;
+            if (b.BlockMaterial == EnumBlockMaterial.Cloth && cloth.Any(p.StartsWith)) return -36; if (Glass(b)) return -Pane;
             return b.BlockMaterial == EnumBlockMaterial.Wood && (p.Contains("fence") || p.StartsWith("sign") || p.StartsWith("ladder") || p.StartsWith("slantedroofing")) ? 1050 : 0;          // everything: 50
         }
         void Weigh() { var all = api.World.Blocks; holds = new float[all.Count]; allowed = Allowed(api); for (int i = 0; i < all.Count; i++) holds[i] = Holds(all[i], allowed); }
@@ -85,7 +89,7 @@ namespace WeatherWerks
                 if (hold == 0) { b = a.GetBlock(at.Set(bx, y + 1, bz)); if (b.Id == 0 || (hold = b.Id < holds.Length ? holds[b.Id] : 0) == 0) continue; y++; }
                 double wind = gusts <= hold ? 0 : gusts * weather.Shelter(bx + .5, y + 1, bz + .5);          // from its top, so that plants of one field do not hide each other
                 // Hail comes from above, no wall keeps it off. It beats down crops and breaks the glass of a roof.
-                if ((b is BlockCrop || Glass(b)) && weather.Hail(bx, bz) is > .3 and var hail) wind = Math.Max(wind, hold * (1 + .35 * hail)); if (wind <= hold) continue;
+                if ((b is BlockCrop || Glass(b)) && weather.Hail(bx, bz) is > .3 and var hail) wind = Math.Max(wind, (b is BlockCrop ? Crop : Pane) * (1 + .35 * hail)); if (wind <= hold) continue;
                 // Twice the wind, four times the push. At half as much again as it bears a thing is gone in some minutes.
                 double push = wind * wind / (hold * hold) - 1; if (dice.NextDouble() > push * .1 * weight * 4 || Kept(at)) continue; a.BreakBlock(at, null, b is BlockCrop ? .3f : .6f); Took++;
             }
