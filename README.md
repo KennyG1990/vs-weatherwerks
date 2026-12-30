@@ -155,7 +155,7 @@ You can put WeatherWerks into a world that you already have.
 
 <details><summary>For people who build things</summary>
 
-- [Direction](docs/NORTH-STAR.md) · [How we work](PROJECT-ADAPTER.md) · [Checks](tests/README.md)
+- [Direction](docs/NORTH-STAR.md) · [Checks](tests/README.md)
 - `python tools/build.py` builds the mod against an installed game. `python tests/run.py` runs the checks.
 - Other mods need nothing from us: ask the game for wind, rain, temperature as you always do, and you get this weather. The wind now has a north, a south and an up.
 - A storm takes crops and saplings, a tornado leaves as well, whichever mod they come from. Every other block of another mod stays.
