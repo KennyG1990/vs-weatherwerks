@@ -130,7 +130,8 @@ namespace WeatherWerks
         internal static void Sails(BEBehaviorWindmillRotor mill, double along)
         {
             double gust = along * Sky.GameWind * Gusts; if (gust < 34 || mill.Api is not ICoreServerAPI api || mill.SailLength <= 0 || Allowed(api) < 2 || Weather.Server is not { } w) return;
-            var p = mill.Blockentity.Pos; if (p.dimension == 0) gust *= w.Shelter(p.X + .5, p.Y, p.Z + .5); if (gust < 34 || w.Force.Kept(p) || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
+            // What a creature blows tears nothing.
+            var p = mill.Blockentity.Pos; if (p.dimension == 0 && w.Creatures.At(p.X + .5, p.Y + .5, p.Z + .5, 0, out var b)) gust -= Math.Sqrt(b.East * b.East + b.South * b.South) * Gusts; if (p.dimension == 0) gust *= w.Shelter(p.X + .5, p.Y, p.Z + .5); if (gust < 34 || w.Force.Kept(p) || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
             var stack = (ItemStack)Stack.Invoke(mill, null); Length(mill)--; if (stack != null) api.World.SpawnItemEntity(stack.Clone(), mill.Blockentity.Pos); api.World.PlaySoundAt(new AssetLocation("game:sounds/effect/clothrip"), mill.Blockentity.Pos, 0, null, true, 32); mill.Blockentity.MarkDirty(true); mill.Network?.updateNetwork(0);
         }
         static readonly System.Reflection.MethodInfo Stack = AccessTools.PropertyGetter(typeof(BEBehaviorWindmillRotor), "SailStack"); static readonly AccessTools.FieldRef<BEBehaviorWindmillRotor, int> Length = AccessTools.FieldRefAccess<BEBehaviorWindmillRotor, int>("sailLength");

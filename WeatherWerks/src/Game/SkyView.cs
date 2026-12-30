@@ -39,7 +39,7 @@ namespace WeatherWerks
         // ------------------------------------------------------------ the air where the player is
 
         /// <summary>Clouds at the player, drawn out over a few seconds.</summary>
-        double deck, tower, rain, gap, hail, white; double level = double.NaN; double driftX, driftZ, mist, inCloud, floor; float strength;
+        double deck, tower, rain, gap, hail, white; double level = double.NaN; double driftX, driftZ, mist, inCloud, floor, breath; float strength;
 
         /// <summary>Blocks above the sea where the clouds hang. The land around lifts them with it.</summary>
         public double Level => level;
@@ -61,7 +61,7 @@ namespace WeatherWerks
             weather.Wind(p.X, Math.Max(p.Y, weather.Sea), p.Z, out double le, out double ls); double lx = LeanX + le * dt * 3, lz = LeanZ + ls * dt * 3, ll = Math.Sqrt(lx * lx + lz * lz); if (ll > .01) { LeanX = (float)(lx / ll); LeanZ = (float)(lz / ll); }
             // Fog lies on the ground when the air is full and hardly moves. Rain washes it out. And who climbs into the cloud has it around.
             double ground = api.World.BlockAccessor.GetRainMapHeightAt((int)p.X, (int)p.Z) - weather.Sea, slow = weather.Over(p.X, weather.Sea, p.Z) * Sky.GameWind; mist += (Step(gap, 1.25, .62) * (1 - Step(slow, 2.5, 6)) * (1 - Step(c.Rain, 0, .06)) - mist) * k; floor = k >= 1 ? ground : floor + Math.Clamp(ground - floor, -4 * dt, 4 * dt);
-            inCloud = deck * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + 24, level + 34)); Far(p, dt); if ((blown -= dt) <= 0) { blown = 1; whiter = White(p, c.Rain); } white += (whiter - white) * Math.Min(1, dt / 2);
+            inCloud = deck * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + 24, level + 34)); Far(p, dt); breath += ((weather.Creatures.At(p.X, p.Y, p.Z, 0, out var b) ? b.Fog : 0) - breath) * Math.Min(1, dt); if ((blown -= dt) <= 0) { blown = 1; whiter = White(p, c.Rain); } white += (whiter - white) * Math.Min(1, dt / 2);
         }
 
         float blown; double whiter;
@@ -92,8 +92,8 @@ namespace WeatherWerks
         {
             if (reader != ((WeatherSystemClient)weather.Game).WeatherDataAtPlayer) return; var d = reader.BlendedWeatherData; var a = d.Ambient; float grey = (float)Clamp01(Math.Max(.55 * deck + .45 * rain, .9 * tower)), damp = (float)Sky.Humidity(15, gap);
             a.SceneBrightness.Set(1 - .33f * grey, 1); a.FogBrightness.Set(1 - .42f * grey, 1); a.CloudBrightness.Set(1, 1); a.CloudDensity.Set((float)deck, 1);
-            a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FogDensity.Value += (float)(.045 * inCloud + .004 * mist + .06 * white); a.FlatFogDensity.Set(-.16f * (float)mist, 1); a.FlatFogYPos.Set((float)(floor + 7), 1);
-            d.nearLightningRate = d.distantLightningRate = 0; d.lightningMinTemp = 5; d.snowThresholdTemp = 1.5f; d.BlendedPrecType = d.nowPrecType = hail > .3 ? EnumPrecipitationType.Hail : EnumPrecipitationType.Auto; d.curWindSpeed.X = strength;
+            a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FogDensity.Value += (float)(.045 * inCloud + .004 * mist + .06 * white + .05 * breath); a.FlatFogDensity.Set(-.16f * (float)mist, 1); a.FlatFogYPos.Set((float)(floor + 7), 1);
+            d.nearLightningRate = d.distantLightningRate = 0; d.lightningMinTemp = 5; d.snowThresholdTemp = Creatures.SnowBelow; d.BlendedPrecType = d.nowPrecType = hail > .3 ? EnumPrecipitationType.Hail : EnumPrecipitationType.Auto; d.curWindSpeed.X = strength;
         }
 
         // ------------------------------------------------------------ how dry the land is under each cloud

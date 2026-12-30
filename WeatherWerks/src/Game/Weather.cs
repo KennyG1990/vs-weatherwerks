@@ -32,13 +32,15 @@ namespace WeatherWerks
         /// </summary>
         public bool Shadows;
         const string OpenKey = "weatherwerks.openwind";
+        /// <summary>Weather that creatures make around them.</summary>
+        public readonly Creatures Creatures;
         /// <summary>Milliseconds that the record of the snow has taken so far, on a thread of its own.</summary>
         public double Beside => Snow?.Beside ?? 0;
         /// <summary>The map of the land around has arrived, or there is none to wait for.</summary>
         public bool HasLand => land == null || land.Known > 0;
         /// <summary>Waits until the record of the snow is as far as it can get now.</summary>
         public void Settle() => Snow?.Settle();
-        public void Dispose() { Api.ObjectCache.Remove(OpenKey); Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); }
+        public void Dispose() { Api.ObjectCache.Remove(OpenKey); Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); Creatures?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
@@ -47,7 +49,7 @@ namespace WeatherWerks
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
             Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); Force = new Force(server, this); Tornado = new Tornado(server, this); }
             Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News);
-            Hills = new Hills(new Heights(api.World.BlockAccessor, land, Sea)); Shadows = !api.ModLoader.IsModEnabled("atlasphysics"); api.ObjectCache[OpenKey] = (System.Func<double, double, double[], bool>)OpenWind;
+            Creatures = new Creatures(api); Hills = new Hills(new Heights(api.World.BlockAccessor, land, Sea)); Shadows = !api.ModLoader.IsModEnabled("atlasphysics"); api.ObjectCache[OpenKey] = (System.Func<double, double, double[], bool>)OpenWind;
         }
 
         // ------------------------------------------------------------ what was worked out already
@@ -90,7 +92,7 @@ namespace WeatherWerks
         /// <summary>How often the wind was asked for since the start, about: threads may count over each other.</summary>
         public long Winds;
 
-        /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south.</summary>
+        /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south. Without what passes by is without tornado and creatures, for what a storm breaks.</summary>
         public void Wind(double x, double y, double z, out double east, out double south, bool twister = true) => Blow(x, y, z, twister, Shadows, out east, out south, out _);
 
         /// <summary>
@@ -101,7 +103,10 @@ namespace WeatherWerks
         {
             double days = Now; var land = Hills.At(x, z); double above = land.Above(y - Sea); Winds++; ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, .5, c.Ground).Shade; } else c.Shade = 0;
             Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); left = hills ? 1 - Hills.Takes * land.Hidden(y - Sea, east, south) : 1; double k = Sky.Gust(c.Mass, x, z, days, above) * left / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
-            east *= k; south *= k; if (twister && Twist(ref c) is { } w) { double e = 0, s = 0, up = 0; w.AddTo(x, z, days, above, ref e, ref s, ref up); double e0 = east / left + e / Sky.GameWind, s0 = south / left + s / Sky.GameWind; east += e / Sky.GameWind; south += s / Sky.GameWind; if (left < 1) left = Math.Min(1, Math.Sqrt((east * east + south * south) / Math.Max(1e-9, e0 * e0 + s0 * s0))); }
+            east *= k; south *= k; if (!twister) return;
+            // What passes by comes from close at hand, and no hill holds it back.
+            double e = 0, s = 0, up = 0; if (Twist(ref c) is { } w) w.AddTo(x, z, days, above, ref e, ref s, ref up); if (Creatures != null && Creatures.At(x, y, z, 0, out var b)) { e += b.East; s += b.South; } if (e == 0 && s == 0) return;
+            e /= Sky.GameWind; s /= Sky.GameWind; double e0 = east / left + e, s0 = south / left + s; east += e; south += s; if (left < 1) left = Math.Min(1, Math.Sqrt((east * east + south * south) / Math.Max(1e-9, e0 * e0 + s0 * s0)));
         }
 
         /// <summary>How hard it blows over open ground, at least two blocks above the land around, without what a hill or a tornado does to it.</summary>
@@ -132,7 +137,7 @@ namespace WeatherWerks
         public double Up(double x, double y, double z)
         {
             double days = Now, above = y - Math.Max(Sea, Api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)); if (above <= 0) return 0; ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w);
-            double up = Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above); if (Twist(ref c) is { } t) { double e = 0, s = 0; t.AddTo(x, z, days, above, ref e, ref s, ref up); } return up / Sky.GameWind;
+            double up = Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above); if (Twist(ref c) is { } t) { double e = 0, s = 0; t.AddTo(x, z, days, above, ref e, ref s, ref up); } if (Creatures != null && Creatures.At(x, y, z, 0, out var b)) up += b.Up; return up / Sky.GameWind;
         }
         // Every block near by, or a thin wall would fall between two looks. Further off it is woods and hills that count, and those are thick.
         static readonly int[] upwind = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 23, 26 };
