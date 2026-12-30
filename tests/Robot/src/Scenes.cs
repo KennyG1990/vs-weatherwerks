@@ -13,6 +13,17 @@ public sealed partial class Robot
         World.SetBlock(Block("weatherwerks:barograph-north"), new BlockPos(x, y, z - 2, 0)); World.SetBlock(Block("weatherwerks:raingauge"), new BlockPos(x + 2, y, z - 3, 0));
         World.SetBlock(Block("weatherwerks:windvane"), new BlockPos(x - 3, y, z - 3, 0)); World.SetBlock(Block("weatherwerks:windsock"), new BlockPos(x + 3, y, z - 3, 0)); Say("on show");
     }
+    /// <summary>Forward to when a thundercloud stands over the player, within two days: cell, or cell 1 for hail.</summary>
+    void Cell(string[] a)
+    {
+        var w = Weather.Server; var p = sapi.World.AllOnlinePlayers[0].Entity.Pos; double rain = World.GetClimateAt(p.AsBlockPos, EnumGetClimateMode.WorldGenValues).Rainfall, best = 0, when = w.Now; for (double t = w.Now + .01; t < w.Now + 2; t += .003) { var c = w.Cover(p.X, p.Z, t, rain); double it = a.Length > 0 ? c.Hail : c.Thunder; if (it > best) { best = it; when = t; } }
+        w.Sky.Only?.ToList().ForEach(q => q.Born += when - w.Now); sapi.World.Calendar.Add((float)((when - w.Now) * sapi.World.Calendar.HoursPerDay)); w.Forget(); Say($"CELL {(a.Length > 0 ? "hail" : "thunder")} {N(best, "0.00")} at hour {N(sapi.World.Calendar.HourOfDay)}");
+    }
+    /// <summary>Takes trees and bushes out of the view to the west.</summary>
+    void Bare(string[] _)
+    {
+        var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)e.Pos.X, z = (int)e.Pos.Z; var a = sapi.World.BulkBlockAccessor; for (int i = -115; i <= 60; i++) for (int j = -40; j <= 40; j++) { if (Math.Abs(i) < 3 && Math.Abs(j) < 3) continue; int g = World.GetTerrainMapheightAt(new BlockPos(x + i, 0, z + j, 0)), top = World.GetRainMapHeightAt(x + i, z + j); for (int y = g + 1; y <= top + 1; y++) { var p = new BlockPos(x + i, y, z + j, 0); if (World.GetBlock(p) is { Id: not 0 } b && !b.IsLiquid()) a.SetBlock(0, p); } } a.Commit(); Say("bare");
+    }
     /// <summary>To a latitude, so many blocks east: goto lat east. Waits for the land there.</summary>
     void Goto(string[] a)
     {
@@ -57,12 +68,12 @@ public sealed partial class Robot
         for (int i = -24; i <= 24; i++) for (int j = -3; j <= 3; j++)
         {
             double x = Spawn.X + i * 320, z = row + j * 320, rise = 0, wet = 0; w.Sky.Land.At(x, z, out double top, out double here); if (top < 1 || here > .25) continue; for (int k = 1; k <= 4; k++) { w.Sky.Land.At(x - k * 70, z, out double t, out double s); rise = Math.Max(rise, Math.Abs(t - top)); wet += s / 4; }
-            double score = rise + .4 * top + 40 * (World.GetClimateAt(new BlockPos((int)x, sapi.World.SeaLevel, (int)z, 0), EnumGetClimateMode.WorldGenValues)?.ForestDensity ?? .3) + (sea ? 80 * (1 - wet) : 40 * wet); if (score < best) { best = score; cx = (int)x; cz = (int)z; }
+            double score = rise + .4 * top + 3 * Math.Max(0, top - 14) + 40 * (World.GetClimateAt(new BlockPos((int)x, sapi.World.SeaLevel, (int)z, 0), EnumGetClimateMode.WorldGenValues)?.ForestDensity ?? .3) + (sea ? 80 * (1 - wet) : 40 * wet); if (score < best) { best = score; cx = (int)x; cz = (int)z; }
         }
         LandMap.Server.Patient = false; Later("open"); int reach = 144; sapi.WorldManager.LoadChunkColumnPriority((cx - reach) / 32, (cz - reach) / 32, (cx + reach) / 32, (cz + reach) / 32, new ChunkLoadOptions { OnLoaded = () =>
         {
             double least = 1e9; int bx = cx, bz = cz; for (int x = cx - 24; x <= cx + reach - 16; x += 6) for (int z = cz - reach + 24; z <= cz + reach - 24; z += 6)
-            { int ground = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)), top = World.GetRainMapHeightAt(x, z); if (top != ground || World.GetBlock(new BlockPos(x, top, z, 0)).IsLiquid()) continue; double worst = -9; for (int d = 8; d <= 116; d += 6) for (int k = -1; k <= 1; k++) worst = Math.Max(worst, (World.GetRainMapHeightAt(x - d, z + k * (3 + d / 10)) - ground - 4.5) / d); if (sea && !World.GetBlock(new BlockPos(x - 70, World.GetRainMapHeightAt(x - 70, z), z, 0)).IsLiquid()) worst += .5; if (worst < least) { least = worst; bx = x; bz = z; } }
+            { int ground = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)), top = World.GetRainMapHeightAt(x, z); if (top != ground || World.GetBlock(new BlockPos(x, top, z, 0)).IsLiquid()) continue; double worst = -9; for (int d = 8; d <= 116; d += 6) for (int k = -1; k <= 1; k++) worst = Math.Max(worst, (World.GetRainMapHeightAt(x - d, z + k * (3 + d / 10)) - ground - 4.5) / d); if (sea && !World.GetBlock(new BlockPos(x - 70, World.GetRainMapHeightAt(x - 70, z), z, 0)).IsLiquid()) worst += .5; worst += .03 * Math.Max(0, ground - sapi.World.SeaLevel - 14); if (worst < least) { least = worst; bx = x; bz = z; } }          // not up in the clouds
             int y = World.GetTerrainMapheightAt(new BlockPos(bx, 0, bz, 0)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) World.SetBlock(Block("game:planks-oak-ud"), new BlockPos(bx + i, y + 3, bz + j, 0)); if (!e.Alive) e.Revive(); e.TeleportToDouble(bx + .5, y + 4, bz + .5);
             Say($"OPEN at {bx - (int)Spawn.X} {bz - (int)Spawn.Z}, {y - sapi.World.SeaLevel} above the sea, the view to the west rises by {N(100 * least)} in a hundred"); Finish();
         } });
