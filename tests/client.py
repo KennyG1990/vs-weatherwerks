@@ -132,7 +132,13 @@ def one(p):
 PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "talk", "life", "house", "twisters", "typhoon")}
 world = ("atlas-ship-test-" if "ships" in sys.argv[1:] else "weather-test-") + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:
-    h.ready(world); say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)
+    for n in range(4):          # another game that loads at the same time makes this one slow to answer
+        try: h.ready(world); break
+        except Exception as e:
+            say("not ready yet:", repr(e)[:160])
+            if n == 3: raise
+            time.sleep(8)
+    say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)
     for p in sys.argv[1:] or ["trial"]: one(p)
     say("failures", str(h.api("failures").get("last"))[:300])
 finally:
