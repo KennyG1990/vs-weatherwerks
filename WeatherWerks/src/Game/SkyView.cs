@@ -32,6 +32,9 @@ namespace WeatherWerks
         /// <summary>Blocks above the sea where the clouds hang.</summary>
         public double Level => level;
 
+        /// <summary>Where plants lean, one block long.</summary>
+        public float LeanX { get; private set; } = 1; public float LeanZ { get; private set; }
+
         void Look(float dt)
         {
             var p = api.World.Player?.Entity?.Pos; if (p == null) return; double days = weather.Now, w = RainOf(p.X, p.Z), k = Math.Min(1, dt / 3);
@@ -43,6 +46,7 @@ namespace WeatherWerks
             weather.Game.CloudLevelRel = (float)((weather.Sea + level) / api.World.BlockAccessor.MapSizeY);
             Sky.Wind(m, days, level, 0, out double e, out double s); double scale = 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay); driftX = e * scale; driftZ = s * scale;
             strength = (float)weather.Strength(p.X, Math.Max(p.Y, weather.Sea), p.Z);
+            weather.Wind(p.X, Math.Max(p.Y, weather.Sea), p.Z, out double le, out double ls); double lx = LeanX + le * dt * 3, lz = LeanZ + ls * dt * 3, ll = Math.Sqrt(lx * lx + lz * lz); if (ll > .01) { LeanX = (float)(lx / ll); LeanZ = (float)(lz / ll); }
             // Fog lies on the ground when the air is full and hardly moves. Rain washes it out. And who climbs into the cloud has it around.
             double ground = api.World.BlockAccessor.GetRainMapHeightAt((int)p.X, (int)p.Z) - weather.Sea, slow = weather.Strength(p.X, weather.Sea + 2, p.Z) * Sky.GameWind; mist += (Step(gap, 1.25, .62) * (1 - Step(slow, 2.5, 6)) * (1 - Step(c.Rain, 0, .06)) - mist) * k; floor = k >= 1 ? ground : floor + Math.Clamp(ground - floor, -4 * dt, 4 * dt);
             inCloud = deck * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + 24, level + 34)); Far(p, dt);

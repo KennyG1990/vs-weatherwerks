@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
+using Vintagestory.Client.NoObf;
 using Vintagestory.GameContent;
 using Vintagestory.GameContent.Mechanics;
 using Vintagestory.ServerMods;
@@ -22,7 +24,7 @@ namespace WeatherWerks
         {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
             if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(OneAtATime), typeof(NewLand.Read));
-            if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy)); }
+            if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo)); }
         }
         public static void Out() { if (--users > 0) return; harmony?.UnpatchAll(Id); harmony = null; client = false; }
 
@@ -92,6 +94,19 @@ namespace WeatherWerks
             static void Prefix(out float __state) { var v = GlobalConstants.CurrentSurfaceWindSpeedClient; __state = v.X; if (Weather.Client != null) v.X = (float)Math.Sqrt(v.X * v.X + v.Z * v.Z); }
             static void Postfix(float __state) => GlobalConstants.CurrentSurfaceWindSpeedClient.X = __state;
         }
+
+        /// <summary>The game's plants all lean to the east. One line of its shader is turned to where the wind goes. If that line is not there as expected, because the game or another mod changed it, everything stays as it is.</summary>
+        [HarmonyPatch(typeof(ShaderRegistry), "InsertIncludedFile")] static class Lean
+        {
+            const string File = "vertexwarp.vsh", East = "worldPos.x += bend + strength *", First = "uniform float windSpeed;"; public const string Name = "weatherLean";
+            static void Prefix(string filename, Dictionary<string, string> ___includes)
+            {
+                if (filename != File || !___includes.TryGetValue(File, out string text) || text.Contains(Name)) return; int at = text.IndexOf(East, StringComparison.Ordinal); if (at < 0 || text.IndexOf(East, at + 1, StringComparison.Ordinal) > 0 || !text.Contains(First)) return;
+                ___includes[File] = text.Replace(First, First + "\nuniform vec2 " + Name + " = vec2(1.0, 0.0);").Replace(East, "worldPos.xz += bend * " + Name + "; worldPos.x += strength *");
+            }
+        }
+        [HarmonyPatch(typeof(ShaderProgramBase), nameof(ShaderProgramBase.Use))] static class LeanTo
+        { static void Postfix(ShaderProgramBase __instance) { if (SkyView.Now is { } v && __instance.uniformLocations.TryGetValue(Lean.Name, out int at) && at >= 0) __instance.Uniform(Lean.Name, v.LeanX, v.LeanZ); } }
 
         /// <summary>Haze, light, thunder and the sound of the wind around the player.</summary>
         [HarmonyPatch(typeof(WeatherDataReaderPreLoad), nameof(WeatherDataReaderPreLoad.UpdateAdjacentAndBlendWeatherData))] static class Around

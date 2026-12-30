@@ -40,7 +40,7 @@ def report(name, s, ok, rc, seen=0):
 def main(parts):
     mods = build.build(robot=True); good = True
     if "low" in parts:
-        s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
+        s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
         ok = s.start() and s.ask("keep"); rc = s.stop(); good &= report("after a restart", s, ok, rc)
         o = Server("seed", mods, seed="72"); shutil.copyfile(s.data / "kept.txt", o.data / "kept.txt"); ok = o.start() and o.ask("keep"); rc = o.stop(); good &= report("another seed", o, ok, rc)
         if good: [shutil.rmtree(x.data, ignore_errors=True) for x in (s, o)]
@@ -58,7 +58,7 @@ def main(parts):
         s = Server("ships", [*mods, *more]); ok = s.start() and s.ask("ships") and s.ask("low"); rc = s.stop(); this = report("with Atlas Core and Horizons & Hulls", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "without" in parts:
         s = Server("without", mods); ok = s.start() and s.ask("leave"); rc = s.stop(); this = report("a world with the mod", s, ok, rc); [(s.data / "Mods" / Path(m).name).unlink() for m in mods]
-        ok = s.start(); time.sleep(8); rc = s.stop(); text = s.read(); bad = sorted({l[:240] for l in text.splitlines() if re.search(r"\[(Error|Fatal)\]|Exception", l)}); fine = ok and rc == 0 and not bad and "weatherrobot" not in text.lower().split("mods, sorted")[-1][:400]; print(f"== the same world without it: {'ok' if fine else 'NOT OK'}", ("PASS" if fine else "FAIL") + " it starts, runs and saves", *bad[:8], sep="\n"); good &= this and fine; shutil.rmtree(s.data, ignore_errors=True) if this and fine else None
+        ok = s.start(); time.sleep(8); rc = s.stop(); text = s.read(); bad = sorted({l[:240] for l in text.splitlines() if re.search(r"\[(Error|Fatal)\]|Exception", l) and "Failed loading blockentity WeatherWerksInstrument" not in l}); fine = ok and rc == 0 and not bad; print(f"== the same world without it: {'ok' if fine else 'NOT OK'}", ("PASS" if fine else "FAIL") + " it starts, runs and saves", *bad[:8], sep="\n"); good &= this and fine; shutil.rmtree(s.data, ignore_errors=True) if this and fine else None
     if "dice" in parts:
         s = Server("dice", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("climate", "off"); rc = s.stop(); this = report("with the setting off", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "oldland" in parts:

@@ -13,6 +13,8 @@ Each command prints PASS or FAIL for every single check and ends with an error c
 | `python tests/server.py climate dice oldland` | New land gets its deserts and rain forests, the setting turns that off, land that exists stays as it is | the game |
 | `python tests/server.py year` | Temperature, frost and rain of four years at 24 places, with the mod and without. Snow in winter and none in summer | the game |
 | `python tests/server.py cost` | What the weather costs a server with 20 places loaded far apart | the game |
+| `python tests/server.py ships` | Waves run with this wind, with Atlas Core and Horizons & Hulls as published | the game, the two zips in `run/test/with` |
+| `python tests/server.py without` | A world with the mod goes on without it | the game |
 | `python tests/client.py trial` | Pictures of the sky around one low in the real client | the game, the vs-live repository beside this one, the `game` lock |
 
 `tests/Robot` is a small mod that asks the running game for its weather the way any other mod does. It is only for these tests and never gets into a package.
