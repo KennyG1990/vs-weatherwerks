@@ -15,7 +15,7 @@ static partial class Program
         if (what == "calibrate") return Calibrate(to);
         if (what == "maps") return Maps(to);
         if (what == "skies") return Skies(to);
-        if (what is "all" or "low") OneLow(); if (what is "all" or "large") LargePicture(); if (what is "all" or "year") Year(); if (what is "all" or "damp") Damp(); if (what is "all" or "gales") Gales(); if (what is "all" or "land") Land(); if (what is "all" or "climate") Climate(); if (what is "all" or "typhoon") Typhoon(); if (what is "all" or "spells") Spells(); if (what is "all" or "signs") Signs(); if (what is "all" or "twister") Twister(); if (what is "all" or "cost") Cost();
+        if (what is "all" or "low") OneLow(); if (what is "all" or "large") LargePicture(); if (what is "all" or "year") Year(); if (what is "all" or "damp") Damp(); if (what is "all" or "gales") Gales(); if (what is "all" or "far") Far(); if (what is "all" or "land") Land(); if (what is "all" or "climate") Climate(); if (what is "all" or "typhoon") Typhoon(); if (what is "all" or "spells") Spells(); if (what is "all" or "signs") Signs(); if (what is "all" or "twister") Twister(); if (what is "all" or "cost") Cost();
         Console.WriteLine(bad == 0 ? "ALL PASS" : bad + " FAILED"); return bad == 0 ? 0 : 1;
     }
     static double Bearing(double east, double south) { double b = Math.Atan2(east, -south) * 180 / Math.PI; return b < 0 ? b + 360 : b; }          // where it blows to, 0 is north, 90 east

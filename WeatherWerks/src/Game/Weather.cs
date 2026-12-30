@@ -30,7 +30,7 @@ namespace WeatherWerks
         public bool HasLand => land == null || land.Known > 0;
         /// <summary>Waits until the record of the snow is as far as it can get now.</summary>
         public void Settle() => Snow?.Settle();
-        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); }
+        public void Dispose() { Api.ObjectCache.Remove(Far); Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
@@ -39,6 +39,20 @@ namespace WeatherWerks
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
             Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); Force = new Force(server, this); Tornado = new Tornado(server, this); }
             Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News);
+            api.ObjectCache[Far] = (System.Func<double, double, double, double[], int>)FarStorms;
+        }
+
+        /// <summary>For other mods, on the server and on the player's computer, without a reference to this one: api.ObjectCache["weatherwerks.storms"] is a System.Func&lt;double, double, double, double[], int&gt;.</summary>
+        public const string Far = "weatherwerks.storms";
+        /// <summary>
+        /// The storms at sea around a place now: x, z, how many blocks far (20,000 at most), and a list to fill in. Six numbers for each storm: x and z of the middle, metres a second of the strongest wind over water, blocks from the middle to where the gale ends, and blocks a day it goes east and south.
+        /// Returns how many there are, never more than fit. If there are more, the strongest stay. In no order. From any thread. Meant for a question every few seconds.
+        /// </summary>
+        int FarStorms(double x, double z, double blocks, double[] into)
+        {
+            if (into == null || into.Length < 6 || !(blocks > 0)) return 0; var list = new FarStorm[Math.Min(into.Length / 6, 16)]; int n = Sky.Storms(x, z, Now, Math.Min(blocks, 20000), list);
+            for (int i = 0; i < n; i++) { var s = list[i]; int k = i * 6; into[k] = s.X; into[k + 1] = s.Z; into[k + 2] = s.Wind; into[k + 3] = s.Wide; into[k + 4] = s.East; into[k + 5] = s.South; }
+            return n;
         }
 
         // ------------------------------------------------------------ what was worked out already

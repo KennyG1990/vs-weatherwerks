@@ -20,7 +20,8 @@ namespace WeatherWerks.Air
         static double Carried(double age, double from) { double u = Clamp01((age - from) / (1 - from)); return (1 - from) * u * u * u * (1 - .5 * u); }
 
         public void Where(double t, out double x, out double z) { double a = (t - Born) / Life; x = X + Life * (-West * a + (West + Side) * Carried(a, .4)); z = Z + Pole * Life * (.25 * Up * a + Up * Carried(a, .3)); }
-        void Going(double t, out double east, out double south) { double a = (t - Born) / Life; east = -West + (West + Side) * Step(a, .4, 1); south = Pole * (.25 * Up + Up * Step(a, .3, 1)); }
+        /// <summary>Its way now, in blocks a day.</summary>
+        internal void Going(double t, out double east, out double south) { double a = (t - Born) / Life; east = -West + (West + Side) * Step(a, .4, 1); south = Pole * (.25 * Up + Up * Step(a, .3, 1)); }
 
         /// <summary>Metres a second of the strongest wind at this time.</summary>
         public double Power(double t) { double a = (t - Born) / Life * Steps; if (a <= 0 || a >= Steps) return 0; int i = (int)a; return Mix(power[i], power[i + 1], a - i); }
@@ -75,11 +76,18 @@ namespace WeatherWerks.Air
         /// <summary>Storms that come near a place within a quarter of a day.</summary>
         void GatherStorms(ref Near n, double x, double z, double t)
         {
-            n.Storms = 0; n.StormAge = stormAge; if (Land == null || Globe.Patchy || Math.Abs(Globe.Degrees(z).V) is > 52 or < 2) return; double half = CellSize * .71 * Globe.KmPerBlock + CellTime * 700 * Globe.Haste; long row0 = (long)Math.Floor(z / StormRow), slot0 = (long)Math.Floor(x / StormSlot);
+            n.Storms = 0; n.StormAge = stormAge; if (Land == null || Globe.Patchy || Math.Abs(Globe.Degrees(z).V) is > 52 or < 2) return;
+            n.Storms = Typhoons(x, z, t, CellSize * .71 * Globe.KmPerBlock + CellTime * 700 * Globe.Haste, n.StormList);
+        }
+
+        /// <summary>Those whose edge comes within so many kilometres of a place within a quarter of a day.</summary>
+        int Typhoons(double x, double z, double t, double half, Typhoon[] into)
+        {
+            int count = 0, side = half > 1000 ? 3 : 2; long row0 = (long)Math.Floor(z / StormRow), slot0 = (long)Math.Floor(x / StormSlot);
             for (long row = row0 - 4; row <= row0 + 4; row++)
             {
                 double far = Math.Abs(Globe.Degrees((row + .5) * StormRow).V); if (far is > 23 or < 3) continue;
-                for (long slot = slot0 - 2; slot <= slot0 + 2; slot++)
+                for (long slot = slot0 - side; slot <= slot0 + side; slot++)
                 {
                     ulong h0 = Dice(Globe.Seed, row, slot, 20, 11); double start = Next(ref h0); long life = (long)Math.Floor((t - CellTime / 2) / StormLife + start), until = (long)Math.Floor((t + CellTime / 2) / StormLife + start);
                     for (; life <= until; life++)
@@ -94,10 +102,11 @@ namespace WeatherWerks.Air
                             // News of the land may have come in meanwhile. Then the answer is old and is not kept.
                             if (before == stormAge) storms[(row, slot, life)] = lives ? s : null; if (!lives) continue;
                         }
-                        if (Apart(s, x, z, t) < half && n.Storms < n.StormList.Length) n.StormList[n.Storms++] = s;
+                        if (Apart(s, x, z, t) < half && count < into.Length) into[count++] = s;
                     }
                 }
             }
+            return count;
         }
         double Apart(Typhoon s, double x, double z, double t) { s.Where(Math.Clamp(t, s.Born, s.Born + s.Life), out double cx, out double cz); return Math.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)) * Globe.KmPerBlock - Typhoon.Reach; }
     }
