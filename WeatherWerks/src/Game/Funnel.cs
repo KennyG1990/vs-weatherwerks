@@ -51,7 +51,7 @@ namespace WeatherWerks
             {
                 var w = list[i]; double p = w.Power(now); if (p <= 0) continue; w.Where(now, out double x, out double z); int foot = api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z); if (foot <= 0) foot = weather.Sea; double top = Math.Max(30, weather.Sea + SkyView.Now.Level + 6 - foot); Shape(w, p, top);
                 var me = api.World.Player.Entity.Pos; var prog = r.PreparedStandardShader((int)me.X, Math.Min(api.World.BlockAccessor.MapSizeY - 2, api.World.BlockAccessor.GetRainMapHeightAt((int)me.X, (int)me.Z) + 2), (int)me.Z); prog.Tex2D = skin.TextureId; prog.AlphaTest = .02f; prog.NormalShaded = 0; prog.DontWarpVertices = 1; prog.ViewMatrix = r.CameraMatrixOriginf; prog.ProjectionMatrix = r.CurrentProjectionMatrix; prog.ModelMatrix = matrix.Identity().Translate(x - cam.X, foot - cam.Y, z - cam.Z).Values;
-                r.GlDisableCullFace(); r.GlToggleBlend(true); r.RenderMesh(mesh); prog.Stop(); prog.AlphaTest = .05f; r.GlEnableCullFace();
+                r.GlDisableCullFace(); r.GlToggleBlend(true); r.RenderMesh(mesh); prog.AlphaTest = .05f; prog.Stop(); r.GlEnableCullFace();          // a value can only be set while the shader is on
             }
         }
 

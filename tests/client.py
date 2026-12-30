@@ -1,22 +1,23 @@
 """Pictures and checks in the real client, in a throwaway world. Uses the headless editor of the vs-live repository beside this one. Take the `game` lock first. Usage: client.py trial tools book winds weathers snow ranges lands, or client.py ships with the other mods in MORE. Pictures go to run/test/client-*/shots."""
 import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid
 from pathlib import Path
-REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = REPO.parent / "vs-live"; sys.path.insert(0, str(REPO / "tools")); sys.dont_write_bytecode = True; import build
+REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = next(p / "vs-live" for p in REPO.parents if (p / "vs-live/scripts/harness").is_dir()); sys.dont_write_bytecode = True; spec = importlib.util.spec_from_file_location("weatherbuild", REPO / "tools/build.py"); build = importlib.util.module_from_spec(spec); spec.loader.exec_module(build)          # the editor's scripts have a "build" of their own
 os.environ["VSLIVE_API_PORT"] = "47850"; sys.path.insert(0, str(ROOT / "scripts/harness/hotload8")); import test as h
 spec = importlib.util.spec_from_file_location("cb1", ROOT / "scripts/harness/crossbow1/test.py"); cb1 = importlib.util.module_from_spec(spec); spec.loader.exec_module(cb1)
 mods = [Path(m) for m in os.environ["BUILT"].split(";")] if os.environ.get("BUILT") else build.build(robot=True); assert not h.repo_processes("VsLive.Editor", "VsLive.Engine"), "an editor of that repository is already running"
-tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [shutil.copyfile(m, run / "data/Mods" / m.name) for m in [*mods, *(sorted((T / "with").glob("Sunbreak-*.zip"))[-1:] if not os.environ.get("PLAIN") else []), *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]          # the look is judged with the shader mod Sunbreak, PLAIN=1 leaves it out
+WITH = Path(os.environ.get("WITH") or next((p / "run/test/with" for p in [REPO, *REPO.parents] if (p / "run/test/with").is_dir()), T / "with")); look = [] if os.environ.get("PLAIN") else sorted(WITH.glob("Sunbreak-*.zip"))[-1:]; assert look or os.environ.get("PLAIN"), f"no Sunbreak in {WITH}: name its folder with WITH, or PLAIN=1 for pictures without it"
+tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [shutil.copyfile(m, run / "data/Mods" / m.name) for m in [*mods, *look, *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]          # the look is judged with the shader mod Sunbreak, PLAIN=1 leaves it out
 blank = run / "blank"; (blank / "assets/weatherblank/lang").mkdir(parents=True); (blank / "assets/weatherblank/lang/en.json").write_text("{}"); (blank / "modinfo.json").write_text(json.dumps(dict(type="content", modid="weatherblank", name="Blank", version="0.0.1", dependencies={"game": "1.22.0"})))
 env = os.environ.copy(); env.update(VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="weather-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1", VSLIVE_PLAYSTYLE="surviveandbuild")
 [env.pop(k, None) for k in ("VSLIVE_TEST_WORLD", "VSLIVE_MCP_TOKEN")]
 for k in ("VSLIVE_DATA_PATH", "VSLIVE_PREFS_PATH", "VSLIVE_MCP_AGENTS_PATH"): os.environ[k] = env[k]
 t0 = time.time(); logs = [run / "data/Logs/server-main.log", run / "data/Logs/client-main.log"]
 def say(*a): print(f"[{time.time() - t0:4.0f}s]", *a, flush=True)
-def lines(): return [l.split("[wt] ", 1)[1] for f in logs if f.exists() for l in f.read_text("utf-8", "replace").splitlines() if "[wt] " in l]
+def lines(): return [[l.split("[wt] ", 1)[1] for l in f.read_text("utf-8", "replace").splitlines() if "[wt] " in l] if f.exists() else [] for f in logs]          # of the server and of the player, each for itself
 def do(c, until=None, secs=60):
-    n = len(lines()); h.api("command", {"text": c}); end = time.time() + secs
+    was = [len(f) for f in lines()]; h.api("command", {"text": c}); end = time.time() + secs
     while until and time.time() < end:
-        new = lines()[n:]
+        new = [l for f, n in zip(lines(), was) for l in f[n:]]
         if any(until in l for l in new): [say(l[:400]) for l in new if not l.startswith("DONE")]; return new
         time.sleep(.15)
     if until: say("FAIL no answer to", c); slow()
@@ -70,16 +71,19 @@ def lands():
     do("/wt date 6.2 11", "DONE"); do("/wt real", "DONE")
     for name, lat, east in (("desert", 27, 0), ("rainforest", 3, 0), ("north", 60, 0)):
         do(f"/wt goto {lat} {east}", "DONE", 150); time.sleep(14); do("/time set 11:00"); shot(name, 30, -4, 3); shot(name + "-far", 210, -4, 2); do("/wt say", "DONE")
+def frames(name, secs=8): do(f".wtframes {name} {secs}", "FRAMES", secs + 25)
+# A player who looks at 90 degrees looks west, at 270 east. More than 0 is up. The tornado stands in the west.
 def twisters():
     """A tornado from far to over the player, what it does to a body and to things, a waterspout, hail, and a typhoon with its eye."""
-    do("/wt goto 42 0", "DONE", 150); do("/wt date 5.5 15", "DONE"); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(4)
-    for name, far in (("far", 260), ("near", 90), ("close", 45)): do(f"/wt twister {far} 0 75 8", "DONE"); time.sleep(2.5); shot(f"tornado-{name}", 270, -8, 1); shot(f"tornado-{name}-up", 270, -30, 1)
-    do("/gamemode survival"); do("/wt twister 60 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), cb1.save_shot_fast(shots / f"tornado-over-{i}.png"), time.sleep(1.2)) for i in range(14)]
+    do("/wt goto 42 0", "DONE", 150); do("/wt date 5.5 15", "DONE"); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); do(".wtlook 90 8"); time.sleep(2); frames("fair"); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(6); frames("front")
+    for name, far in (("far", 260), ("near", 90), ("close", 45)): do(f"/wt twister {far} 0 75 8", "DONE"); time.sleep(2.5); shot(f"tornado-{name}", 90, 8, 1); shot(f"tornado-{name}-up", 90, 35, 1)
+    do("/wt twister 70 0 75 0", "DONE"); do(".wtlook 90 8"); time.sleep(2.5); frames("tornado"); do("/wt twister 0 0 0 0", "DONE")
+    do("/gamemode survival"); do(".wtlook 90 12"); do("/wt twister 60 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), cb1.save_shot_fast(shots / f"tornado-over-{i}.png"), time.sleep(1.2)) for i in range(14)]
     do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative"); do("/wt goto 42 0", "DONE", 150); do("/gamemode survival"); do("/wt cellar", "DONE"); do("/wt twister 30 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), time.sleep(2)) for _ in range(6)]; do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative")
-    do("/wt goto 42 0", "DONE", 150); do("/wt twister 70 0 40 4 0 1", "DONE"); time.sleep(2.5); shot("spout", 270, -8, 1); do("/wt twister 0 0 0 0", "DONE")
+    do("/wt goto 42 0", "DONE", 150); do("/wt twister 70 0 40 4 0 1", "DONE"); time.sleep(2.5); shot("spout", 90, 8, 1); do("/wt twister 0 0 0 0", "DONE")
 def typhoon():
     do("/wt goto 20 0", "DONE", 150); do("/wt date 8 12", "DONE")
-    for name, a in (("ahead", "420 0 65"), ("rain", "120 0 65"), ("wall", "46 0 65"), ("eye", "0 0 65")): do(f"/wt typhoon {a}", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsight", "SIGHT", 10); shot(f"typhoon-{name}", 30, 0, 1); shot(f"typhoon-{name}-up", 30, 40, 1)
+    for name, a in (("ahead", "420 0 65"), ("rain", "120 0 65"), ("wall", "46 0 65"), ("eye", "0 0 65")): do(f"/wt typhoon {a}", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsight", "SIGHT", 10); frames(f"typhoon-{name}", 6); shot(f"typhoon-{name}", 30, 0, 1); shot(f"typhoon-{name}-up", 30, 40, 1)
     do("/wt typhoon 0 0 0", "DONE"); do("/wt real", "DONE")
 def ships():
     """With Atlas Core, Horizons & Hulls and its practice harbour, given in MORE."""
