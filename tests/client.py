@@ -26,6 +26,11 @@ def slow():
     """A computer that is too busy to answer gives no pictures either. Then the turn goes to somebody else."""
     global busy; busy += 1
     if busy >= 3: raise SystemExit("the computer is too busy for the game, stopped")
+bars = True
+def clean(on=True):
+    """Bars, map and hands out of the picture. The handbook needs them back."""
+    global bars
+    if bars == on: do(".wthud"); bars = not on
 def shot(name, yaw=0, pitch=0, wait=2.5): do(f".wtlook {yaw} {pitch}"); time.sleep(wait); cb1.save_shot_fast(shots / (name + ".png"))
 # Where the player stands: kilometres east and north of the middle of a low with its fronts.
 TRIAL = dict(veil=(-22, 420, 14, 620, 260), warmfront=(-22, 420, 14, 420, 60), warmair=(-22, 420, 14, 180, -330), coldfront=(-22, 420, 14, 20, -330), behind=(-22, 420, 14, -330, -200), high=(16, 700, 0, 0, 0))
@@ -43,46 +48,47 @@ def tools():
     for yaw in (0, 180): shot(f"tools-low-{yaw}", yaw, 0, 2)
     do(".wtread", "can be read", 10); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); shot("tools-high-0", 0, 0, 1); shot("tools-high-180", 180, 0, 1); do(".wtread", "can be read", 10); do(".wtwords", "WORDS", 10)
 def book():
+    clean(False)
     for page in ("air", "wind", "fronts", "clouds", "land", "climate", "instruments", "storms", "signs"): do(f".wtpage weatherwerks-{page}", "PAGE", 20); time.sleep(3 if page == "air" else 1); cb1.save_shot_fast(shots / f"book-{page}.png")
     [(do(f".wtpage block-weatherwerks:{b}", "PAGE", 20), time.sleep(1), cb1.save_shot_fast(shots / f"book-{b}.png")) for b in ("barometer-north", "thermometer-north", "hygrometer-north", "windvane", "windsock", "barograph-north", "raingauge")]; do(".wtclose"); time.sleep(1)
 def winds():
     """A gale of one strength from four sides: clouds, plants and water."""
-    do("/wt calm"); do("/wt stand", "DONE"); do("/time set 12:00")
+    clean(); do("/wt calm"); do("/wt stand", "DONE"); do("/time set 12:00")
     for name, east, north in (("west", 0, -420), ("east", 0, 420), ("south", 420, 0), ("north", -420, 0)):
         do(f"/wt put -34 420 0 {east} {north}", "DONE"); time.sleep(6); do(".wtsway", "SWAY", 10); do(".wtsight", "SIGHT", 10); shot(f"gale-from-{name}", 0, -14, 1); shot(f"gale-from-{name}-side", 90, 4, 1); do(".wtdrift", "DONE drift", 20)
     do(".wtclouds 1"); time.sleep(3); do(".wtdrift", "DONE drift", 20); do("/wt put -34 420 0 0 -420", "DONE"); time.sleep(6); do(".wtdrift", "DONE drift", 20); do(".wtclouds 2")
 def weathers():
     """Fog on a clear morning in the rain forest, a thunderstorm on a July afternoon, snow in January."""
-    do("/wt goto 3 0", "DONE", 150); do("/wt date 9.6 5.8", "DONE"); do("/wt put 5 900 0 0 0", "DONE"); time.sleep(12); do(".wtsight", "SIGHT", 10); do("/wt say", "DONE"); do(".wtsway", "SWAY", 10); shot("fog", 30, 0, 1); do("/time set 14:00"); time.sleep(9); do("/wt say", "DONE"); shot("fog-gone", 30, 0, 1)
-    do("/wt goto 47 0", "DONE", 150); do("/wt date 6.5 15", "DONE"); do("/wt put -26 420 16 20 -330", "DONE"); do("/wt strikes from"); time.sleep(4); shot("thunder", 20, 8, 1)
+    clean(); do("/wt goto 3 0", "DONE", 150); do("/wt date 9.6 5.8", "DONE"); do("/wt put 5 900 0 0 0", "DONE"); time.sleep(12); do(".wtsight", "SIGHT", 10); do("/wt say", "DONE"); do(".wtsway", "SWAY", 10); shot("fog", 30, 0, 1); do("/time set 14:00"); time.sleep(9); do("/wt say", "DONE"); shot("fog-gone", 30, 0, 1)
+    do("/wt open 47", "DONE", 150); time.sleep(15); do("/wt date 6.5 15", "DONE"); do("/wt put -26 420 16 20 -330", "DONE"); do("/wt strikes from"); time.sleep(4); shot("thunder", 20, 8, 1)
     for i in range(14): time.sleep(1.2); cb1.save_shot_fast(shots / f"thunder-{i:02}.png")
     time.sleep(30); do("/wt strikes", "STRIKES")
 def snow():
-    do("/wt goto 58 0", "DONE", 150); do("/wt date 0.6 11", "DONE"); time.sleep(8)
+    clean(); do("/wt goto 58 0", "DONE", 150); do("/wt date 0.6 11", "DONE"); time.sleep(8)
     for name, a in (("west", "0 -300"), ("east", "300 380")): do(f"/wt put -24 420 6 {a}", "DONE"); time.sleep(9); do(".wtsway", "SWAY", 10); [shot(f"snow-{name}-{y}", y, -6, 1) for y in (0, 90, 180, 270)]
     do("/wt put -40 420 12 -330 -200", "DONE"); time.sleep(8); do("/wt say", "DONE"); shot("blizzard", 30, 0, 1); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); shot("blizzard-over", 30, 0, 1)
     do("/wt put -22 420 12 420 60", "DONE"); [(do("/wt hours 3", "DONE"), time.sleep(5)) for _ in range(4)]; do("/time set 12:00"); time.sleep(6); do("/wt say", "DONE"); shot("snow-lies", 30, -25, 1)
 def ranges():
-    do("/wt date 6.2 13", "DONE"); do("/wt range find", "DONE", 60)
+    clean(); do("/wt date 6.2 13", "DONE"); do("/wt range find", "DONE", 60)
     for side in ("west", "east"): do(f"/wt range {side}", "DONE", 150); time.sleep(12); do("/wt say", "DONE"); shot(f"range-{side}-90", 90, 4, 1); shot(f"range-{side}-270", 270, 4, 1)
     do("/wt coast", "DONE", 150); time.sleep(8)
     for hour in ("15:00", "04:00"): do(f"/time set {hour}"); time.sleep(4); do("/wt say", "DONE"); shot(f"coast-{hour[:2]}", 90, -6, 1); shot(f"coast-{hour[:2]}-w", 270, -6, 1)
 def lands():
-    do("/wt date 6.2 11", "DONE"); do("/wt real", "DONE")
+    clean(); do("/wt date 6.2 11", "DONE"); do("/wt real", "DONE")
     for name, lat, east in (("desert", 27, 0), ("rainforest", 3, 0), ("north", 60, 0)):
         do(f"/wt goto {lat} {east}", "DONE", 150); time.sleep(14); do("/time set 11:00"); shot(name, 30, -4, 3); shot(name + "-far", 210, -4, 2); do("/wt say", "DONE")
 def frames(name, secs=8): do(f".wtframes {name} {secs}", "FRAMES", secs + 25)
 # A player who looks at 90 degrees looks west, at 270 east. More than 0 is up. The tornado stands in the west.
 def twisters():
     """A tornado from far to over the player, what it does to a body and to things, a waterspout, hail, and a typhoon with its eye."""
-    do(".wthud"); do("/wt open 42", "DONE", 150); do("/wt date 5.5 15", "DONE"); time.sleep(20); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); do(".wtlook 90 8"); time.sleep(2); frames("fair"); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(6); frames("front")
+    clean(); do("/wt open 42", "DONE", 150); do("/wt date 5.5 15", "DONE"); time.sleep(20); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); do(".wtlook 90 8"); time.sleep(2); frames("fair"); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(6); frames("front")
     for name, far in (("far", 260), ("near", 90), ("close", 45)): do(f"/wt twister {far} 0 75 8", "DONE"); time.sleep(2.5); shot(f"tornado-{name}", 90, 8, 1); shot(f"tornado-{name}-up", 90, 35, 1)
     do("/wt twister 70 0 75 0", "DONE"); do(".wtlook 90 8"); time.sleep(2.5); frames("tornado"); do("/wt twister 0 0 0 0", "DONE")
     do("/gamemode survival"); do("/wt down", "DONE"); do(".wtlook 90 12"); do("/wt twister 60 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), cb1.save_shot_fast(shots / f"tornado-over-{i}.png"), time.sleep(1.2)) for i in range(14)]
     do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative"); do("/wt open 42", "DONE", 150); do("/gamemode survival"); do("/wt cellar", "DONE"); do("/wt twister 30 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), time.sleep(2)) for _ in range(6)]; do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative")
     do("/wt open 40 sea", "DONE", 150); time.sleep(20); do("/wt twister 70 0 40 4 0 1", "DONE"); time.sleep(2.5); shot("spout", 90, 8, 1); shot("spout-up", 90, 30, 1); do("/wt twister 0 0 0 0", "DONE")
 def typhoon():
-    do("/wt open 20 sea", "DONE", 150); do("/wt date 8 12", "DONE"); time.sleep(20)
+    clean(); do("/wt open 20 sea", "DONE", 150); do("/wt date 8 12", "DONE"); time.sleep(20)
     for name, a in (("ahead", "420 0 65"), ("rain", "120 0 65"), ("wall", "46 0 65"), ("eye", "0 0 65")): do(f"/wt typhoon {a}", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsight", "SIGHT", 10); frames(f"typhoon-{name}", 6); shot(f"typhoon-{name}", 90, 4, 1); shot(f"typhoon-{name}-up", 90, 40, 1)
     do("/wt typhoon 0 0 0", "DONE"); do("/wt real", "DONE")
 def ships():

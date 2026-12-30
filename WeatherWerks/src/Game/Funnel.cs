@@ -1,79 +1,121 @@
 using System;
+using System.Collections.Generic;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
 using WeatherWerks.Air;
+using static WeatherWerks.Air.Sums;
 
 namespace WeatherWerks
 {
     /// <summary>What a player sees, hears and feels of a tornado: the funnel from the cloud to the ground, dust or spray at its foot, the roar, and the pull.</summary>
     public sealed class Funnel : IRenderer
     {
-        const int Rings = 22, Sides = 18; readonly ICoreClientAPI api; readonly Weather weather; readonly long slow, fast; readonly Twister[] list = new Twister[3]; int count; MeshData data; MeshRef mesh; LoadedTexture skin; readonly Matrixf matrix = new(); double spin; ILoadedSound roar; float loud;
+        readonly ICoreClientAPI api; readonly Weather weather; readonly long slow, fast; readonly Twister[] list = new Twister[3]; int count; ILoadedSound roar; float loud;
         public double RenderOrder => .82; public int RenderRange => 9999;
         /// <summary>How many are in sight.</summary>
         public int Seen => count;
 
-        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.Opaque, "weatherwerks-funnel"); }
-        public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.Opaque); mesh?.Dispose(); skin?.Dispose(); roar?.Stop(); roar?.Dispose(); mesh = null; skin = null; roar = null; }
+        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.Opaque, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); }
+        public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.Opaque); api.Event.ReloadShader -= Load; hull?.Dispose(); lands?.Dispose(); prog?.Dispose(); roar?.Stop(); roar?.Dispose(); hull = null; lands = null; roar = null; works = false; }
 
         void Look(float _) { var p = api.World.Player?.Entity?.Pos; count = p == null || !Force.Here(p) ? 0 : weather.Sky.Twisters(p.X, p.Z, weather.Now, 1200, list); if (count == 0 && roar != null && loud < .01f) { roar.Stop(); roar.Dispose(); roar = null; } }
 
         void Feel(float dt)
         {
             if (count == 0 && roar == null) return; var me = api.World.Player.Entity; double now = weather.Now; float want = 0;
-            for (int i = 0; i < count; i++)
+            Twister close = null; double closest = 260, cx = 0, cz = 0; for (int i = 0; i < count; i++)
             {
-                var w = list[i]; double p = w.Power(now); if (p <= 0) continue; w.Where(now, out double x, out double z); double far = Math.Sqrt((x - me.Pos.X) * (x - me.Pos.X) + (z - me.Pos.Z) * (z - me.Pos.Z)); want = Math.Max(want, (float)(p * Math.Pow(Math.Max(0, 1 - far / 320), 1.6) * (w.Spout ? .6 : 1)));
-                if (far < w.Reach && me.Alive && me.MountedOn == null && Force.Allowed(api) > 1 && Force.Here(me.Pos) && api.World.Player.WorldData.CurrentGameMode == EnumGameMode.Survival) Tornado.Pull(api, weather, w, me, now, Math.Min(dt, .1f)); if (far < 350) Dust(w, x, z, p, dt);
+                var w = list[i]; if (!w.Lives(now)) continue; double p = w.Power(now); w.Where(now, out double x, out double z); double far = Math.Sqrt((x - me.Pos.X) * (x - me.Pos.X) + (z - me.Pos.Z) * (z - me.Pos.Z)), carry = 240 + 14 * w.Core; if (far < closest) { closest = far; close = w; cx = x; cz = z; }
+                want = Math.Max(want, (float)(Math.Max(p, .3 * w.Lid(now)) * Math.Pow(Math.Max(0, 1 - far / carry), 1.6) * (w.Spout ? .6 : 1)));
+                if (p > 0 && far < w.Reach && me.Alive && me.MountedOn == null && Force.Allowed(api) > 1 && Force.Here(me.Pos) && api.World.Player.WorldData.CurrentGameMode == EnumGameMode.Survival) Tornado.Pull(api, weather, w, me, now, Math.Min(dt, .1f)); double d = w.Dust(now); if (d > .05 && far < 300) Debris(w, x, z, d, dt);
             }
+            if (close != null) Survey(close, cx, cz);
             if (want > 0 && roar == null) { roar = api.World.LoadSound(new SoundParams { Location = new AssetLocation("game:sounds/weather/wind-leafless.ogg"), ShouldLoop = true, RelativePosition = true, Position = new Vec3f(), DisposeOnFinish = false, Volume = 0, Pitch = .5f, SoundType = EnumSoundType.Weather }); roar?.Start(); }
             loud += (want - loud) * Math.Min(1, dt * 1.5f); roar?.SetVolume(loud);
         }
 
-        float puff; readonly SimpleParticleProperties dust = new(1, 1, 0, new Vec3d(), new Vec3d(), new Vec3f(), new Vec3f(), 1.6f, -.02f, 1.2f, 3.4f, EnumParticleModel.Quad) { WithTerrainCollision = false, SelfPropelled = false, OpacityEvolve = new EvolvingNatFloat(EnumTransformFunction.LINEAR, -90), SizeEvolve = new EvolvingNatFloat(EnumTransformFunction.LINEAR, 2.2f) };
-        void Dust(Twister w, double x, double z, double p, float dt)
+        float puff; readonly SimpleParticleProperties bits = new(1, 0, 0, new Vec3d(), new Vec3d(), new Vec3f(), new Vec3f(), 1.5f, .12f, .12f, .5f, EnumParticleModel.Cube) { WithTerrainCollision = false, SelfPropelled = false, ShouldDieInLiquid = false };
+        static readonly int[] torn = { ColorUtil.ToRgba(255, 52, 84, 40), ColorUtil.ToRgba(255, 40, 66, 92), ColorUtil.ToRgba(255, 58, 78, 98), ColorUtil.ToRgba(255, 30, 44, 60), ColorUtil.ToRgba(255, 60, 100, 70) };
+        /// <summary>Leaves, twigs and clods that fly around with it, or drops over water.</summary>
+        void Debris(Twister w, double x, double z, double much, float dt)
         {
-            if ((puff += dt) < .06f) return; puff = 0; var r = api.World.Rand; var pos = new BlockPos((int)x, 0, (int)z, 0); pos.Y = api.World.BlockAccessor.GetRainMapHeightAt(pos); if (pos.Y <= 0) return; int color = w.Spout ? ColorUtil.ToRgba(150, 235, 240, 245) : ColorUtil.ToRgba(150, 96, 112, 128);
-            for (int i = 0; i < 9 * p; i++)
+            if ((puff += dt) < .05f) return; puff = 0; var r = api.World.Rand; var a = api.World.BlockAccessor; int n = (int)Math.Ceiling(much * (3 + w.Core * .5)); for (int i = 0; i < n; i++)
             {
-                double a = r.NextDouble() * Math.PI * 2, far = w.Core * (.5 + 1.3 * r.NextDouble()), dx = Math.Cos(a) * far, dz = Math.Sin(a) * far; float v = 9 + 5 * (float)r.NextDouble(); dust.MinQuantity = 1; dust.AddQuantity = 0; dust.Color = color; dust.MinPos.Set(x + dx, pos.Y + 1 + r.NextDouble() * 3, z + dz);
-                dust.MinVelocity.Set((float)(w.Side * dz / far * v), 1 + 6 * (float)r.NextDouble(), (float)(-w.Side * dx / far * v)); api.World.SpawnParticles(dust);
+                double turn = r.NextDouble() * Math.PI * 2, far = w.Core * (.6 + 1.7 * r.NextDouble()), dx = Math.Cos(turn) * far, dz = Math.Sin(turn) * far; int y = a.GetRainMapHeightAt((int)(x + dx), (int)(z + dz)); if (y <= 0) continue; float v = (float)((9 + 6 * r.NextDouble()) * (.6 + .4 * w.Top / 70)), size = .12f + .4f * (float)(r.NextDouble() * r.NextDouble());
+                bits.MinSize = bits.MaxSize = w.Spout ? size * .6f : size; bits.Color = w.Spout ? ColorUtil.ToRgba(200, 240, 236, 228) : torn[r.Next(torn.Length)]; bits.MinPos.Set(x + dx, y + 1 + r.NextDouble() * r.NextDouble() * (4 + 1.6 * w.Core), z + dz); bits.LifeLength = .8f + 1.2f * (float)r.NextDouble();
+                bits.MinVelocity.Set((float)(w.Side * dz / far * v - dx / far * 2), 1 + 7 * (float)r.NextDouble(), (float)(-w.Side * dx / far * v - dz / far * 2)); api.World.SpawnParticles(bits);
             }
         }
+
+        // ------------------------------------------------------------ the ground under it
+
+        const int Map = 160; readonly int[] land = new int[Map * Map]; LoadedTexture lands; int row; long mapped = -1; int highest, lowest; bool fresh;
+
+        /// <summary>How high the ground and the roofs are around the one that is near: a few rows of the map each time. So it lies on a hill and on a house, and none of it is in a room.</summary>
+        void Survey(Twister w, double x, double z)
+        {
+            var a = api.World.BlockAccessor; if (mapped != w.Key) { mapped = w.Key; row = 0; fresh = false; } int ox = (int)Math.Floor(x) - Map / 2, oz = (int)Math.Floor(z) - Map / 2, looks = 1600;
+            for (int rows = 0; rows < 8 && looks > 0; rows++)
+            {
+                int wz = oz + row, tz = GameMath.Mod(wz, Map) * Map; for (int i = 0; i < Map; i++)
+                {
+                    int wx = ox + i, y = a.GetRainMapHeightAt(wx, wz); looks--;
+                    // Leaves are no roof. What is under them counts.
+                    for (at.Set(wx, y, wz); at.Y > 1 && y - at.Y < 24; at.Y--) { var b = a.GetBlock(at); looks--; if (b.Id != 0 && b.BlockMaterial != EnumBlockMaterial.Leaves && b.BlockMaterial != EnumBlockMaterial.Plant && b.BlockMaterial != EnumBlockMaterial.Snow || looks < -4000) break; }
+                    int h = at.Y + 1; land[tz + GameMath.Mod(wx, Map)] = 255 << 24 | h >> 8 << 16 | (h & 255) << 8 | h >> 8;
+                }
+                if (++row < Map) continue; row = 0; fresh = true;
+            }
+            int reach = (int)(2 * w.Core + 6), lo = int.MaxValue, hi = 0; if (fresh) for (int i = -reach; i <= reach; i += 3) for (int j = -reach; j <= reach; j += 3) { if (i * i + j * j > reach * reach) continue; int h = Height((int)x + i, (int)z + j); if (h < lo) lo = h; if (h > hi) hi = h; } if (fresh) { lowest = lo; highest = hi; }
+            if (row % 32 == 0) { lands ??= new LoadedTexture(api, 0, Map, Map); api.Render.LoadOrUpdateTextureFromRgba(land, false, 0, ref lands); }
+        }
+        readonly BlockPos at = new(0);
+        int Height(int x, int z) { int c = land[GameMath.Mod(z, Map) * Map + GameMath.Mod(x, Map)]; return (c >> 8 & 255) | (c & 255) << 8; }
 
         // ------------------------------------------------------------ the funnel
 
+        IShaderProgram prog; bool works; MeshRef hull; readonly Matrixf back = new(); double turn; readonly Dictionary<long, double> foot = new();
+
+        bool Load()
+        {
+            prog = api.Shader.NewShaderProgram(); prog.AssetDomain = "weatherwerks"; prog.VertexShader = api.Shader.NewShader(EnumShaderType.VertexShader); prog.FragmentShader = api.Shader.NewShader(EnumShaderType.FragmentShader); api.Shader.RegisterFileShaderProgram("tornado", prog);
+            works = prog.Compile(); if (!works) api.Logger.Error("[weatherwerks] the shader of the tornado does not work here, so none is drawn"); return works;
+        }
+
+        /// <summary>A round hull, seen from the inside. So there is always just one wall of it behind each dot, also for somebody who stands in it.</summary>
+        void Hull()
+        {
+            const int n = 20; var m = new MeshData(2 * n + 2, 12 * n, false, false, false, false); for (int y = 0; y < 2; y++) for (int i = 0; i < n; i++) m.AddVertexSkipTex((float)Math.Cos(2 * Math.PI * i / n), y, (float)Math.Sin(2 * Math.PI * i / n)); m.AddVertexSkipTex(0, 0, 0); m.AddVertexSkipTex(0, 1, 0);
+            for (int i = 0; i < n; i++) { int j = (i + 1) % n; m.AddIndices(i, j, n + j, i, n + j, n + i); m.AddIndices(j, i, 2 * n, n + i, n + j, 2 * n + 1); } hull = api.Render.UploadMesh(m);
+        }
+
+        /// <summary>How wide the cloud of it is at a height, in blocks. The shader does the same sum.</summary>
+        static double Wide(Twister w, double core, double h, double rope)
+        {
+            double one = Math.Min(w.Cone, 1), two = Math.Max(w.Cone - 1, 0), a = Mix(Mix(.30, .36, one), .80, two), b = Mix(Mix(.16, .55, one), .75, two), c = Mix(Mix(.75, 1.25, one), 1.10, two); return core * (a + b * h + c * h * h * h) * (1 - .55 * rope * (1 - h * h));
+        }
+
         public void OnRenderFrame(float dt, EnumRenderStage stage)
         {
-            if (count == 0 || SkyView.Now == null) return; double now = weather.Now; spin += dt; var r = api.Render; var cam = api.World.Player.Entity.CameraPos; if (skin == null) Paint();
-            for (int i = 0; i < count; i++)
-            {
-                var w = list[i]; double p = w.Power(now); if (p <= 0) continue; w.Where(now, out double x, out double z); int foot = api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z); if (foot <= 0) foot = weather.Sea; double top = Math.Max(30, weather.Sea + SkyView.Now.Level + 12 - foot); Shape(w, p, top);
-                var me = api.World.Player.Entity.Pos; var prog = r.PreparedStandardShader((int)me.X, Math.Min(api.World.BlockAccessor.MapSizeY - 2, api.World.BlockAccessor.GetRainMapHeightAt((int)me.X, (int)me.Z) + 2), (int)me.Z); prog.Tex2D = skin.TextureId; prog.FogDensityIn = api.Ambient.BlendedFogDensity * .35f; prog.AlphaTest = .02f;          // it hangs behind the rain, so it shows through it as a dark shape
-                prog.NormalShaded = 0; prog.DontWarpVertices = 1; prog.ViewMatrix = r.CameraMatrixOriginf; prog.ProjectionMatrix = r.CurrentProjectionMatrix; prog.ModelMatrix = matrix.Identity().Translate(x - cam.X, foot - cam.Y, z - cam.Z).Values;
-                r.GlDisableCullFace(); r.GlToggleBlend(true); r.RenderMesh(mesh); prog.AlphaTest = .05f; prog.Stop(); r.GlEnableCullFace();          // a value can only be set while the shader is on
-            }
+            if (count == 0 || SkyView.Now == null || !works) return; double now = weather.Now; if (!api.IsGamePaused) turn = (turn + dt) % 3600; for (int i = 0; i < count; i++) if (list[i].Lives(now)) Draw(list[i], now, dt);
         }
 
-        /// <summary>A hose that is narrow at the ground and wide in the cloud, that sways, and that comes down from the cloud when it is born.</summary>
-        void Shape(Twister w, double p, double top)
+        void Draw(Twister w, double now, float dt)
         {
-            bool fresh = data == null; data ??= new MeshData((Rings + 1) * (Sides + 1), Rings * Sides * 6, false, true, true, false); data.VerticesCount = 0; if (fresh) data.IndicesCount = 0; double down = 1 - Math.Min(1, p * 1.15), core = w.Core * (w.Spout ? .5 : .7) * (.55 + .45 * p); int shade = w.Spout ? 205 : 118;
-            for (int j = 0; j <= Rings; j++)
-            {
-                double h = down + (1 - down) * j / Rings, thin = Math.Min(1, (h - down) * 5 + .25), r = core * (.75 + .5 * h + (w.Spout ? 2.2 : 4.2) * h * h * h * h) * thin, sx = Math.Sin(h * 2.6 + spin * .5 + w.Key % 9) * 7 * h - 9 * h * h, sz = Math.Cos(h * 2.1 + spin * .37 + w.Key % 4) * 6 * h; double fade = Math.Min(1, (1 - h) * 5) * (down > 0 ? Math.Min(1, (h - down) * 6 + .1) : 1);
-                byte grey = (byte)Math.Min(255, shade * (.72 + .28 * h) + 14 * Math.Sin(h * 40 + spin * 3)); int color = ColorUtil.ToRgba((int)(238 * fade), grey, grey, (int)(grey * (w.Spout ? .97 : .94)));
-                for (int i = 0; i <= Sides; i++) { double a = Math.PI * 2 * i / Sides; data.AddVertexSkipTex((float)(sx + r * Math.Cos(a)), (float)(h * top), (float)(sz + r * Math.Sin(a)), color); int n = data.VerticesCount - 1; data.Uv[n * 2] = (float)(3.0 * i / Sides + w.Side * spin * (1.7 - h)); data.Uv[n * 2 + 1] = (float)(h * top / 26 - spin * .55); }
-            }
-            if (fresh) { for (int j = 0; j < Rings; j++) for (int i = 0; i < Sides; i++) { int a = j * (Sides + 1) + i, b = a + Sides + 1; data.AddIndices(a, a + 1, b + 1, a, b + 1, b); } mesh = api.Render.UploadMesh(data); } else api.Render.UpdateMesh(mesh, data);
-        }
-
-        /// <summary>Streaks of cloud, made once: soft bands that run round and a little up.</summary>
-        void Paint()
-        {
-            const int n = 64; var px = new int[n * n]; for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double u = x * Math.PI * 2 / n, v = y * Math.PI * 2 / n, s = .5 + .18 * Math.Sin(3 * v + u) + .14 * Math.Sin(7 * v - 2 * u + 1) + .10 * Math.Sin(13 * v + 3 * u + 2) + .08 * Math.Sin(5 * u + 2 * v); int g = (int)Math.Clamp(175 + 80 * s, 0, 255); px[y * n + x] = (int)Math.Clamp(205 + 60 * s, 0, 255) << 24 | g << 16 | g << 8 | g; }
-            skin = new LoadedTexture(api, 0, n, n); api.Render.LoadOrUpdateTextureFromRgba(px, true, 0, ref skin);
+            if (hull == null) Hull(); var r = api.Render; var cam = api.World.Player.Entity.CameraPos; w.Where(now, out double x, out double z); bool mine = mapped == w.Key && fresh; double low = mine ? lowest : api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z) + 1; if (low < 2) low = weather.Sea;
+            // It goes up and down with the land, without a jerk.
+            if (!foot.TryGetValue(w.Key, out double floor)) { if (foot.Count > 40) foot.Clear(); floor = low; } foot[w.Key] = floor += Math.Clamp(low - floor, -9 * dt, 9 * dt) + (low < floor - 12 ? low - floor : 0);
+            double tall = Math.Max(30, weather.Sea + SkyView.Now.Level + 10 - floor), rope = w.Rope(now), grown = .45 + .55 * Math.Max(w.Power(now), 1 - w.Tip(now)), core = Math.Max(1.5, w.Core * grown), lid = (core * 3.6 + 11) * 1.6, dust = (core * 2 + 4) * 1.8, over = (core * .8 + 2.5) * 3.2; w.Spine(1, now, tall, out double tx, out double tz);
+            double most = 0; for (int i = 0; i <= 8; i++) { double h = i / 8.0; w.Spine(h, now, tall, out double sx, out double sz); sx -= tx * h; sz -= tz * h; most = Math.Max(most, Math.Sqrt(sx * sx + sz * sz) + Math.Max(1.75 * Wide(w, core, h, rope), h > .68 ? lid : h * tall < over ? dust : 0) - Mix(dust, lid, h)); }
+            var amb = api.Ambient; var u = r.ShaderUniforms; var sun = u.LightPosition3D; var light = amb.BlendedAmbientColor; var glow = api.World.Calendar.SunColor; float shine = u.DropShadowIntensity * .38f; var fog = amb.BlendedFogColor; double days = w.Sway(now);
+            prog.Use(); prog.UniformMatrix("projectionMatrix", r.CurrentProjectionMatrix); prog.UniformMatrix("viewMatrix", r.CameraMatrixOriginf); prog.UniformMatrix("back", back.Set(r.CurrentProjectionMatrix).Mul(r.CameraMatrixOriginf).Invert().Values);
+            prog.Uniform("eye", (float)(cam.X - x), (float)(cam.Y - floor), (float)(cam.Z - z)); prog.Uniform("top", (float)tx, (float)tall, (float)tz); prog.Uniform("broad", (float)(dust + most), (float)(lid + most)); prog.Uniform("tall", (float)tall); prog.Uniform("core", (float)core); prog.Uniform("turn", (float)turn); prog.Uniform("sway", (float)days); prog.Uniform("side", (float)w.Side); prog.Uniform("seed", (float)(w.Key % 7));
+            prog.Uniform("lean", (float)(w.LeanX * tall), (float)(w.LeanZ * tall)); prog.Uniform("bend", (float)w.Winds(now, tall), (float)w.Waves); prog.Uniform("cone", (float)w.Cone); prog.Uniform("down", (float)w.Tip(now)); prog.Uniform("rise", (float)w.Climbs(now)); prog.Uniform("rope", (float)rope); prog.Uniform("lidUp", (float)w.Lid(now)); prog.Uniform("dustUp", (float)w.Dust(now)); prog.Uniform("wet", w.Spout ? 1f : 0f);
+            prog.Uniform("place", (float)GameMath.Mod(x, Map), (float)GameMath.Mod(z, Map), (float)floor, mine ? (float)(highest + 1 - floor) : 0f); prog.Uniform("sunDir", sun.X, sun.Y, sun.Z); prog.Uniform("lit", light.R * .85f, light.G * .85f, light.B * .85f); prog.Uniform("sunlit", glow.R * shine, glow.G * shine, glow.B * shine); prog.Uniform("haze", fog.R, fog.G, fog.B, amb.BlendedFogDensity * .35f);
+            prog.BindTexture2D("depthTex", r.FrameBuffers[(int)EnumFrameBuffer.Primary].DepthTextureId, 0); if (lands != null) prog.BindTexture2D("land", lands.TextureId, 1);
+            // The land in front of it is looked up in the shader. So the hull itself is drawn over everything and leaves no trace in the depth.
+            r.GLDisableDepthTest(); r.GLDepthMask(false); r.GlToggleBlend(true); r.RenderMesh(hull); r.GLDepthMask(true); r.GLEnableDepthTest(); prog.Stop();
         }
     }
 }

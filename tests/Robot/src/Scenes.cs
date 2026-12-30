@@ -23,7 +23,7 @@ public sealed partial class Robot
     /// <summary>Forward to a time of the year, in twelfths, and an hour: date month hour. The time in between passes at once.</summary>
     void Date(string[] a)
     {
-        var v = D(a); var c = sapi.World.Calendar; double year = c.DaysPerYear, day = Math.Floor(v[0] / 12 * year) + v[1] / c.HoursPerDay, now = c.TotalDays % year, way = (day - now + year) % year; c.Add((float)(way * c.HoursPerDay)); Say($"month {c.Month}, hour {N(c.HourOfDay)}, season {c.GetSeason(sapi.World.AllOnlinePlayers[0].Entity.Pos.AsBlockPos)}");
+        var v = D(a); var c = sapi.World.Calendar; double year = c.DaysPerYear, day = Math.Floor(v[0] / 12 * year) + v[1] / c.HoursPerDay, now = c.TotalDays % year, way = (day - now + year) % year; c.Add((float)(way * c.HoursPerDay)); if (sapi.ModLoader.GetModSystem<Vintagestory.GameContent.SystemTemporalStability>()?.StormData is { } odd) { odd.nowStormActive = false; odd.nextStormTotalDays = c.TotalDays + 1000; } Say($"month {c.Month}, hour {N(c.HourOfDay)}, season {c.GetSeason(sapi.World.AllOnlinePlayers[0].Entity.Pos.AsBlockPos)}");
     }
     void To(int x, int z, string what)
     {
@@ -37,7 +37,7 @@ public sealed partial class Robot
         for (int i = -24; i <= 24; i++) for (int j = -3; j <= 3; j++)
         {
             double x = Spawn.X + i * 320, z = row + j * 320, rise = 0, wet = 0; w.Sky.Land.At(x, z, out double top, out double here); if (top < 1 || here > .25) continue; for (int k = 1; k <= 4; k++) { w.Sky.Land.At(x - k * 70, z, out double t, out double s); rise = Math.Max(rise, Math.Abs(t - top)); wet += s / 4; }
-            double score = rise + .4 * top + 40 * World.GetClimateAt(new BlockPos((int)x, sapi.World.SeaLevel, (int)z, 0), EnumGetClimateMode.WorldGenValues).ForestDensity + (sea ? 80 * (1 - wet) : 40 * wet); if (score < best) { best = score; cx = (int)x; cz = (int)z; }
+            double score = rise + .4 * top + 40 * (World.GetClimateAt(new BlockPos((int)x, sapi.World.SeaLevel, (int)z, 0), EnumGetClimateMode.WorldGenValues)?.ForestDensity ?? .3) + (sea ? 80 * (1 - wet) : 40 * wet); if (score < best) { best = score; cx = (int)x; cz = (int)z; }
         }
         LandMap.Server.Patient = false; Later("open"); int reach = 144; sapi.WorldManager.LoadChunkColumnPriority((cx - reach) / 32, (cz - reach) / 32, (cx + reach) / 32, (cz + reach) / 32, new ChunkLoadOptions { OnLoaded = () =>
         {
