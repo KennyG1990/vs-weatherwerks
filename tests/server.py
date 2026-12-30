@@ -67,6 +67,8 @@ def main(parts):
         s = Server("dice", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("climate", "off"); rc = s.stop(); this = report("with the setting off", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "oldland" in parts:
         s = Server("oldland", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("oldland", "1", 400); rc = s.stop(); this = report("a world from before", s, ok, rc)
+        # This asks for land in 36 regions at once, and every request brings its unfinished neighbours. The game gives up when more than 2000 columns wait.
+        magic = s.data / "servermagicnumbers.json"; m = json.loads(magic.read_text("utf-8-sig")); m["RequestChunkColumnsQueueSize"] = 8000; magic.write_text(json.dumps(m, indent=2), "utf-8")
         ok = s.start() and s.ask("oldland", "2", 400); rc = s.stop(); this &= report("the same world with the new climate", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     return 0 if good else 1
 if __name__ == "__main__": sys.exit(main(sys.argv[1:] or ["low"]))
