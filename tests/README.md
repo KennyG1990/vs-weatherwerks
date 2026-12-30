@@ -4,6 +4,7 @@ Each command prints PASS or FAIL for every single check and ends with an error c
 
 | Command | What it checks | Needs |
 |---|---|---|
+| `python tests/run.py` | Everything below that needs no picture, two servers at a time | the game, about ten minutes |
 | `python tests/Air/run.py` | The air model by itself: winds, belts, fronts, a year of rain and temperature, cost | .NET 10, seconds |
 | `python tests/Air/run.py maps` | Draws weather maps to `run/air/maps` | Python with numpy and matplotlib |
 | `python tests/Air/run.py calibrate` | Fits the rain table to the game's own climate. After every change to the model | a minute |
