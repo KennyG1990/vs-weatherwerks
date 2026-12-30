@@ -87,7 +87,7 @@ def life():
     for name, far, core in (("cone", 90, 8), ("close", 40, 8), ("wedge", 120, 18), ("far", 250, 12)): do(f"/wt twister {far} 0 80 {core}", "DONE"); do(".wtlook 90 14"); time.sleep(3); cb1.save_shot_fast(shots / f"stand-{name}.png"); frames(name, 5)
     do("/wt twister 0 0 0 0", "DONE")
 def talk():
-    """Stays in the world and takes lines from run/test/talk.txt as they are added: shot NAME YAW PITCH, frames NAME, sleep SECONDS, end, or a command of the game, with what to wait for after a bar. Ends by itself after ten quiet minutes."""
+    """Stays in the world and takes lines from run/test/talk.txt as they are added: shot NAME YAW PITCH, frames NAME, sleep SECONDS, part NAME, end, or a command of the game, with what to wait for after a bar. Ends by itself after ten quiet minutes."""
     f = T / "talk.txt"; f.write_text(""); done = 0; quiet = time.time(); say("READY to talk")
     while time.time() - quiet < 600:
         new = f.read_text("utf-8").splitlines()[done:]
@@ -99,6 +99,7 @@ def talk():
             if w[0] == "shot": shot(w[1], *w[2:4], .8)
             elif w[0] == "quick": cb1.save_shot_fast(shots / (w[1] + ".png"))
             elif w[0] == "frames": frames(w[1], 5)
+            elif w[0] == "part": one(w[1])
             elif w[0] == "sleep": time.sleep(float(w[1]))
             else: c, _, until = line.partition("|"); do(c.strip(), until.strip() or None)
             say("OK", line)

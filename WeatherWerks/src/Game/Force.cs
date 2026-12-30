@@ -107,7 +107,7 @@ namespace WeatherWerks
             }
         }
         /// <summary>Who stands on something that is no part of the land goes with it, and a ship already drifts with this wind.</summary>
-        static bool Aboard(Entity e)
+        public static bool Aboard(Entity e)
         {
             if (!e.OnGround) return false; var a = e.World.BlockAccessor; var at = new BlockPos(e.Pos.Dimension); for (int i = 0; i < 4; i++) for (int down = 0; down < 2; down++) { at.Set((int)Math.Floor(e.Pos.X + (i < 2 ? -.29 : .29)), (int)Math.Floor(e.Pos.Y - .05) - down, (int)Math.Floor(e.Pos.Z + ((i & 1) == 0 ? -.29 : .29))); if (a.GetBlock(at) is { Id: not 0 } b && b.GetCollisionBoxes(a, at) is { Length: > 0 }) return false; }
             return true;
@@ -131,13 +131,15 @@ namespace WeatherWerks
             }
         }
 
+        /// <summary>The hardest gust along the axle of a mill in metres a second, from what blows along it and the wind itself. Aboard, a part of the first is the ship's own way, and that has no gusts.</summary>
+        public static double Gust(double along, double wind) => (along + (Gusts - 1) * Math.Min(along, wind)) * Sky.GameWind;
+
         /// <summary>From gusts of 34 metres a second along its axle a mill loses its sails, one after the other. Whoever saw the storm coming took them in.</summary>
         internal static void Sails(BEBehaviorWindmillRotor mill, double along)
         {
-            double gust = along * Sky.GameWind * Gusts; if (gust < 34 || mill.Api is not ICoreServerAPI api || mill.SailLength <= 0 || Allowed(api) < 2 || Weather.Server is not { } w) return;
+            double gust = Gust(along, along); if (gust < 34 || mill.Api is not ICoreServerAPI api || mill.SailLength <= 0 || Allowed(api) < 2 || Weather.Server is not { } w) return;
             var p = mill.Blockentity.Pos; if (p.dimension == 0) gust *= w.Shelter(p.X + .5, p.Y, p.Z + .5);
-            // Aboard, a part of what blows along the axle is the ship's own way, and that has no gusts.
-            else gust = Math.Min(gust, (along + (Gusts - 1) * api.World.BlockAccessor.GetWindSpeedAt(p).Length()) * Sky.GameWind); if (gust < 34 || w.Force.Kept(p) || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
+            else gust = Gust(along, api.World.BlockAccessor.GetWindSpeedAt(p).Length()); if (gust < 34 || w.Force.Kept(p) || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
             var stack = (ItemStack)Stack.Invoke(mill, null); Length(mill)--; if (stack != null) api.World.SpawnItemEntity(stack.Clone(), mill.Blockentity.Pos); api.World.PlaySoundAt(new AssetLocation("game:sounds/effect/clothrip"), mill.Blockentity.Pos, 0, null, true, 32); mill.Blockentity.MarkDirty(true); mill.Network?.updateNetwork(0);
         }
         static readonly System.Reflection.MethodInfo Stack = AccessTools.PropertyGetter(typeof(BEBehaviorWindmillRotor), "SailStack"); static readonly AccessTools.FieldRef<BEBehaviorWindmillRotor, int> Length = AccessTools.FieldRefAccess<BEBehaviorWindmillRotor, int>("sailLength");
