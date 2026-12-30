@@ -20,13 +20,15 @@ namespace WeatherWerks
 
         public readonly ICoreAPI Api; public readonly WeatherSystemBase Game; public readonly Sky Sky; public readonly int Sea; readonly IGameCalendar calendar;
         public double Now => calendar.TotalDays;
+        /// <summary>On the server only.</summary>
+        internal SnowRecord Snow;
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
             Api = api; Game = game; calendar = api.World.Calendar; Sea = api.World.SeaLevel; var config = api.World.Config;
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
-            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy));
+            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) Snow = new SnowRecord(server, (WeatherSystemServer)game);
         }
 
         // ------------------------------------------------------------ what was worked out already

@@ -40,7 +40,7 @@ public sealed partial class Robot : ModSystem
         double inMiddle = Weather.Server.Mass(x, z, t).Pressure.V, outside = Weather.Server.Mass(x + 3 * far, z, t).Pressure.V; Check(inMiddle < 992 && outside > 1010, $"the glass shows {N(inMiddle)} in the middle and {N(outside)} outside");
         var ws = sapi.ModLoader.GetModSystem<WeatherSystemServer>(); double said = ws.WeatherDataSlowAccess.GetWindSpeed(new Vec3d(x + far, sea + 5, z)), asked = World.GetWindSpeedAt(new Vec3d(x + far, sea + 5, z)).Length(); Check(Math.Abs(said - asked) < .02, $"who asks only for strength gets the same: {N(said, "0.000")} and {N(asked, "0.000")}");
         // Without the mod the game's own code answers, and it knows only the east.
-        var keep = Weather.Server; Weather.Server = null; var own = World.GetWindSpeedAt(new Vec3d(x, sea + 5, z - far)); Weather.Server = keep; Check(own.Z == 0, $"without the air model the game's wind has no south part: {N(own.X, "0.000")} {N(own.Z, "0.000")}");
+        var keep = Weather.Server; ws.getOrCreateWeatherSimForRegion((int)x / 512, (int)z / 512)?.SetWindPattern("storm", true); Weather.Server = null; var own = World.GetWindSpeedAt(new Vec3d(x, sea + 5, z)); Weather.Server = keep; Check(own.X > .1 && own.Z == 0, $"without the air model the game's wind has no south part: {N(own.X, "0.000")} {N(own.Z, "0.000")}");
         Only(null);
     }
 
@@ -49,7 +49,7 @@ public sealed partial class Robot : ModSystem
     {
         var w = Weather.Server; var r = new Random(7); var lines = new List<string> { "seed " + sapi.World.Seed };
         for (int i = 0; i < 100; i++) { double x = Spawn.X + (r.NextDouble() - .5) * 120000, z = Spawn.Z + (r.NextDouble() - .5) * 120000, t = 400 * r.NextDouble(); var m = w.Mass(x, z, t); var c = w.Cover(x, z, t, .5); w.Sky.Wind(m, t, 10, 0, out double e, out double s); lines.Add(string.Join(" ", new[] { x, z, t, m.Pressure.V, m.Warmth.V, e, s, c.Rain, c.Deck }.Select(v => v.ToString("R", CultureInfo.InvariantCulture)))); }
-        string to = a[0]; if (!File.Exists(to)) { File.WriteAllLines(to, lines); Say("wrote down 100 places"); return; }
+        string to = Path.Combine(Vintagestory.API.Config.GamePaths.DataPath, "kept.txt"); if (!File.Exists(to)) { File.WriteAllLines(to, lines); Say("wrote down 100 places"); return; }
         var were = File.ReadAllLines(to); bool same = were.Skip(1).SequenceEqual(lines.Skip(1)), seed = were[0] == lines[0]; Check(same == seed, seed ? $"the same weather after a restart at {lines.Skip(1).Zip(were.Skip(1)).Count(p => p.First == p.Second)} of 100 places" : "another seed has other weather");
     }
 

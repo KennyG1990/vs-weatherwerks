@@ -6,6 +6,7 @@ using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
+using Vintagestory.GameContent.Mechanics;
 using WeatherWerks.Air;
 
 namespace WeatherWerks
@@ -19,7 +20,7 @@ namespace WeatherWerks
         public static void In(bool clientSide)
         {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
-            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth));
+            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill));
             if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy)); }
         }
         public static void Out() { if (--users > 0) return; harmony?.UnpatchAll(Id); harmony = null; client = false; }
@@ -60,6 +61,20 @@ namespace WeatherWerks
             {
                 if (mode == EnumGetClimateMode.WorldGenValues || climate == null) return; var w = Weather.Of(api(__instance)); if (w == null) return;
                 double shade = w.Cover(pos.X, pos.Z, totalDays, __state).Shade; climate.Temperature += (float)(w.Mass(pos.X, pos.Z, totalDays).Warmth.V - (Globe.Warmth(totalDays % 1 * 24) - .5) * (Sky.Swing(__state, 0) - Sky.Swing(__state, shade)));
+            }
+        }
+
+        /// <summary>Five times a second the game goes through every region that is loaded and rolls its weather. Only the record of the snow is left of that.</summary>
+        [HarmonyPatch(typeof(WeatherSystemServer), "OnServerGameTick")] static class Regions { static bool Prefix() { if (Weather.Server?.Snow == null) return true; Weather.Server.Snow.Tick(); return false; } }
+
+        /// <summary>The sails of a mill stand fast. They take the wind that comes along their axle, from the front or from behind. A mill aboard a ship is Atlas Core's, which looks after this one.</summary>
+        [HarmonyPatch(typeof(BEBehaviorWindmillRotor), "CheckWindSpeed"), HarmonyPriority(Priority.First)] static class Mill
+        {
+            static readonly AccessTools.FieldRef<BEBehaviorWindmillRotor, double> wind = AccessTools.FieldRefAccess<BEBehaviorWindmillRotor, double>("windSpeed"); static readonly AccessTools.FieldRef<BEBehaviorMPRotor, BlockFacing> front = AccessTools.FieldRefAccess<BEBehaviorMPRotor, BlockFacing>("ownFacing");
+            static void Postfix(BEBehaviorWindmillRotor __instance)
+            {
+                if (Weather.Of(__instance.Api) == null || wind(__instance) <= 0 || front(__instance) is not { } f) return; var p = __instance.Blockentity.Pos; var w = __instance.Api.World.BlockAccessor.GetWindSpeedAt(new Vec3d(p.X + .5, p.InternalY + .5, p.Z + .5));
+                wind(__instance) = Math.Abs(w.X * f.Normali.X + w.Z * f.Normali.Z);
             }
         }
 

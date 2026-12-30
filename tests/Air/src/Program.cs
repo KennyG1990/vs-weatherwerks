@@ -12,6 +12,7 @@ static partial class Program
         string what = a.Length > 0 ? a[0] : "all", to = a.Length > 1 ? a[1] : "."; Directory.CreateDirectory(to);
         if (what == "calibrate") return Calibrate(to);
         if (what == "maps") return Maps(to);
+        if (what == "skies") return Skies(to);
         if (what is "all" or "low") OneLow(); if (what is "all" or "large") LargePicture(); if (what is "all" or "year") Year(); if (what is "all" or "land") Land(); if (what is "all" or "cost") Cost();
         Console.WriteLine(bad == 0 ? "ALL PASS" : bad + " FAILED"); return bad == 0 ? 0 : 1;
     }

@@ -15,6 +15,11 @@ static partial class Program
         }
         double inHigh = 0, inLow = 0; int nh = 0, nl = 0; double z48 = At(globe, 48);
         for (int i = 0; i < 20000; i++) { double x = dice.NextDouble() * 1e6, t = 200 + dice.NextDouble() * 1080; var m = sky.At(x, z48, t); sky.Wind(m, t, 1, 0, out double we, out double ws); double v = Math.Sqrt(we * we + ws * ws); if (m.Pressure.V > 1022) { inHigh += v; nh++; } if (m.Pressure.V < 995) { inLow += v; nl++; } }
+            {
+                // A mill stands fast and takes what comes along its axle. The game's own wind gives a mill 0.34 on average, counting no more than the 0.6 at which it runs full.
+                double best = 0, worst = 9, sum = 0; int n = 0; string saw = ""; foreach (double lat in new[] { 5.0, 15, 30, 45, 60 }) { double z = 487000 + 50000 * (1 - lat / 90), e1 = 0, s1 = 0; int k = 0; for (int p = 0; p < 5; p++) for (double t = .03; t < 108; t += .21) { double x = Mid + p * 19000; var m = sky.At(x, z, t); sky.Wind(m, t, 20, 0, out double e, out double s); double g = sky.Gust(m, x, z, t, 20) / 15; e1 += Math.Min(.6, Math.Abs(e * g)); s1 += Math.Min(.6, Math.Abs(s * g)); k++; } e1 /= k; s1 /= k; best = Math.Max(best, Math.Max(e1, s1)); worst = Math.Min(worst, Math.Max(e1, s1)); sum += Math.Max(e1, s1); n++; saw += $" {lat:0} N: {e1:0.00} facing east, {s1:0.00} facing north;"; }
+                Check(sum / n > .26 && sum / n < .42 && worst > .18, $"a mill set the better way round does {sum / n:0.00} of its work, the game's own wind gives .34;{saw}");
+            }
         Check(inHigh / nh < .6 * inLow / nl, $"light wind in a high, {inHigh / nh:0.0} m/s over land, strong around a low, {inLow / nl:0.0}");
         double wd = 0, sd = 0; int nw = 0, ns = 0; for (int i = 0; i < 8000; i++) { double x = dice.NextDouble() * 1e6, t = 216 + 108 * dice.Next(6) + (dice.NextDouble() - .5) * 20, t2 = t + 54; wd += Math.Abs(sky.At(x, z48, t).Pressure.V - 1012.5) ; sd += Math.Abs(sky.At(x, z48, t2).Pressure.V - 1013.5); if (sky.At(x, z48, t).Pressure.V < 1000) nw++; if (sky.At(x, z48, t2).Pressure.V < 1000) ns++; }
         Check(nw > 1.5 * ns && ns > 40, $"under 1000 hPa in {nw / 80.0:0.0} % of winter and {ns / 80.0:0.0} % of summer");

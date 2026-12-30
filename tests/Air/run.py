@@ -1,4 +1,4 @@
-"""Checks the air model without the game, in seconds. Usage: run.py [low large year land cost calibrate maps], nothing for all checks. The parts run side by side, the cost alone at the end."""
+"""Checks the air model without the game, in seconds. Usage: run.py [low large year land cost calibrate maps skies], nothing for all checks. The parts run side by side, the cost alone at the end."""
 import hashlib, subprocess, sys
 from pathlib import Path
 T = Path(__file__).resolve().parent; REPO = T.parents[1]; W = REPO / "run/air"; W.mkdir(parents=True, exist_ok=True); EXE = W / "out/air.exe"; MAPS = W / "maps"
@@ -13,6 +13,7 @@ build(); parts = sys.argv[1:] or ["low", "large", "year", "land", "cost"]; bad =
 if "calibrate" in parts:
     subprocess.run([str(EXE), "calibrate", str(MAPS)], check=True); (REPO / "WeatherWerks/src/Air/RainTable.cs").write_text((MAPS / "RainTable.cs").read_text()); parts.remove("calibrate"); parts and build()
 if "maps" in parts: subprocess.run([str(EXE), "maps", str(MAPS)], check=True); subprocess.run([sys.executable, str(T / "draw.py"), str(MAPS)], check=True); parts.remove("maps")
+if "skies" in parts: subprocess.run([str(EXE), "skies", str(MAPS)], check=True); subprocess.run([sys.executable, str(T / "draw.py"), str(MAPS), "skies"], check=True); parts.remove("skies")
 for group in ([p for p in parts if p != "cost"], [p for p in parts if p == "cost"]):
     for p, r in [(p, subprocess.Popen([str(EXE), p, str(MAPS)], stdout=subprocess.PIPE, text=True)) for p in group]: print(r.communicate()[0].rstrip()); bad |= r.returncode
 sys.exit(bad)
