@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
@@ -15,8 +16,10 @@ namespace WeatherWerks
         readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Twister[] found = new Twister[4]; readonly List<Twister> near = new(); readonly Random dice = new(); readonly BlockPos at = new(0); float[] loose; bool[] house; int wait;
         public int Took { get; private set; } public double Spent { get; private set; }
 
-        public Tornado(ICoreServerAPI api, Weather weather) { this.api = api; this.weather = weather; listener = api.Event.RegisterGameTickListener(Tick, 100); }
-        public void Dispose() => api.Event.UnregisterGameTickListener(listener);
+        public Tornado(ICoreServerAPI api, Weather weather) { this.api = api; this.weather = weather; listener = api.Event.RegisterGameTickListener(Tick, 100); api.Event.PlayerNowPlaying += Tell; }
+        /// <summary>Who joins later must know which have stood still, or he sees them somewhere else.</summary>
+        void Tell(IServerPlayer p) { foreach (var (id, s) in sites) if (s.Until > 0) api.Network.GetChannel(LandMap.Channel).SendPacket(new Stands { Id = id, Held = s.Until * Second, Still = s.Still }, p); }
+        public void Dispose() { api.Event.UnregisterGameTickListener(listener); api.Event.PlayerNowPlaying -= Tell; }
 
         void Tick(float dt)
         {
@@ -76,7 +79,7 @@ namespace WeatherWerks
         /// <summary>While there is something left of the house it stays there. Not for ever: a castle does not hold it.</summary>
         public void Stand(Twister w, double now)
         {
-            if (sites.Count > 40) sites.Clear(); if (!sites.TryGetValue(w.Id, out var s)) sites[w.Id] = s = new Site { Last = now }; double since = Math.Clamp(now - s.Last, 0, Second); s.Last = now; s.Found *= .985f;
+            if (sites.Count > 40) foreach (var old in sites.Where(p => now - p.Value.Last > .2).Select(p => p.Key).ToArray()) sites.Remove(old); if (!sites.TryGetValue(w.Id, out var s)) sites[w.Id] = s = new Site { Last = now }; double since = Math.Clamp(now - s.Last, 0, Second); s.Last = now; s.Found *= .985f;
             bool still = s.Found > .35f && w.Power(now) > .5 && s.Until < Longest; if (still) { s.Until += since / Second; weather.Sky.Hold(w.Id, w.Held + since); } if (still == s.Still && (!still || now - s.Told < .5 * Second)) return;
             s.Still = still; s.Told = now; api.Network.GetChannel(LandMap.Channel).BroadcastPacket(new Stands { Id = w.Id, Held = w.Held, Still = still });
         }
