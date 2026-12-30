@@ -1,5 +1,7 @@
 <div align="center">
 
+![WeatherWerks: a calm morning on one side, a storm coming in from the sea on the other](docs/media/weatherwerks-banner.jpg)
+
 # WEATHERWERKS
 
 ### In every other game, it rains because a dice said so.<br>Here it rains because something is coming.
@@ -25,7 +27,7 @@ WeatherWerks throws out the game's random weather and puts air in its place. Air
 - **Shelter counts.** A storm takes crops, thatch, glass and the sails you forgot to furl. Behind a wall, a wood or a hill they stay. Cold wind takes your warmth by the same table your weather service uses.
 - **Seven instruments to build.** Barometer, barograph, thermometer, hygrometer, wind vane, windsock, rain gauge. They do not predict anything. You do.
 - **Your farm keeps its climate.** Over a year the temperature, the frost and the rain are what they always were. They just come for a reason.
-- **Your server gets faster.** With 20 places loaded far apart, fields and mills in all of them and our other mods running, the weather costs about 0.015 ms a tick, 0.04 in the worst storm. The game's own takes ten times as much, 0.15 to 0.2, on a fair day.
+- **Your server gets faster.** With 20 places loaded far apart, fields and mills in all of them and our other mods running, the weather costs about 0.01 ms a tick, 0.044 with a typhoon and a tornado at once. The game's own took 0.15 on the same day.
 
 ---
 
@@ -138,7 +140,7 @@ You can put WeatherWerks into a world that you already have.
 
 ## Download
 
-[**The newest release**](https://github.com/KennyG1990/vs-weatherwerks/releases). Everything here is a test version: play it, break it, tell us.
+[**On the Vintage Story mod site**](https://mods.vintagestory.at/weatherwerks), or as a [release here](https://github.com/KennyG1990/vs-weatherwerks/releases). Everything here is a test version: play it, break it, tell us.
 
 ---
 

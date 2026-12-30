@@ -2,8 +2,27 @@ using System; using System.Collections.Generic; using System.Linq; using System.
 using HarmonyLib; using Vintagestory.API.Client; using Vintagestory.API.Common; using Vintagestory.API.Config; using Vintagestory.API.MathTools; using Vintagestory.GameContent; using WeatherWerks; using WeatherWerks.Air;
 
 /// <summary>What the player's side can be asked.</summary>
+/// <summary>What the mod itself does on the player's side in each frame: everything that it draws and all its listeners, timed one by one.</summary>
+static class Mine
+{
+    static readonly Dictionary<string, (double sum, double most, int n)> all = new(); static bool done;
+    public static void Patch(Harmony h)
+    {
+        if (done) return; done = true; foreach (var t in typeof(SkyView).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract)) foreach (var m in t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+        {
+            var p = m.GetParameters(); if (m.Name.Contains('<') || m.IsAbstract || m.ReturnType != typeof(void) || !(m.Name == "OnRenderFrame" || p.Length == 1 && p[0].ParameterType == typeof(float))) continue;
+            h.Patch(m, new HarmonyMethod(typeof(Mine), nameof(In)), new HarmonyMethod(typeof(Mine), nameof(Out)));
+        }
+    }
+    static void In(out long __state) => __state = System.Diagnostics.Stopwatch.GetTimestamp();
+    static void Out(long __state, MethodBase __originalMethod) { double ms = System.Diagnostics.Stopwatch.GetElapsedTime(__state).TotalMilliseconds; if (Environment.CurrentManagedThreadId != main && main != 0) return; string k = __originalMethod.DeclaringType.Name + "." + __originalMethod.Name; lock (all) { all.TryGetValue(k, out var a); all[k] = (a.sum + ms, Math.Max(a.most, ms), a.n + 1); } }
+    static int main; public static void Clear() { main = Environment.CurrentManagedThreadId; lock (all) all.Clear(); }
+    public static string Say(int frames) { lock (all) return $"{all.Values.Sum(a => a.sum) / frames:0.000} ms a frame" + string.Concat(all.OrderByDescending(a => a.Value.sum).Take(6).Select(a => $"; {a.Key} {a.Value.sum / frames:0.0000} a frame, {a.Value.most:0.00} at most, {a.Value.n} times")); }
+}
+
 public sealed partial class Robot
 {
+    sealed class Watch : IRenderer { readonly System.Diagnostics.Stopwatch at = System.Diagnostics.Stopwatch.StartNew(); double was; public readonly List<double> Times = new(); public double RenderOrder => 0; public int RenderRange => 9999; public void Dispose() { } public void OnRenderFrame(float dt, EnumRenderStage stage) { double now = at.Elapsed.TotalMilliseconds; Times.Add(now - was); was = now; } }
     static readonly Dictionary<Type, object> skies = new();
     static void Saw(object r) { lock (skies) skies[r.GetType()] = r; }
     void Tell(bool? ok, string s) => capi.Logger.Notification("[wt] " + (ok == null ? "" : ok.Value ? "PASS " : "FAIL ") + s);
@@ -13,6 +32,20 @@ public sealed partial class Robot
         var words = api.ChatCommands.Parsers; void Command(string name, Action<string> does) => api.ChatCommands.Create(name).WithArgs(words.OptionalAll("what")).HandleWith(a => { try { does((string)a[0] ?? ""); } catch (Exception e) { Tell(false, name + " broke off: " + e); } return TextCommandResult.Success(); });
         var h = new Harmony("weatherrobot-client"); foreach (var m in typeof(SkyView).GetMethods().Where(m => m.Name == "Drift")) h.Patch(m, prefix: new HarmonyMethod(typeof(Robot).GetMethod(nameof(Saw), BindingFlags.Static | BindingFlags.NonPublic)) { }); api.Event.LeaveWorld += () => { h.UnpatchAll("weatherrobot-client"); skies.Clear(); };
         Command("wtpage", code => { api.LinkProtocols["handbook"].Invoke(new LinkTextComponent("handbook://" + code)); Tell(null, "PAGE " + code); });
+        // How long frames take where the player stands, for as many seconds as asked, with nothing holding the picture back.
+        Command("wtframes", what =>
+        {
+            var a = what.Split(' ', StringSplitOptions.RemoveEmptyEntries); string name = a.Length > 0 ? a[0] : "here"; int secs = a.Length > 1 ? int.Parse(a[1]) : 8; api.Settings.Int["maxFps"] = 241; api.Settings.Int["vsyncMode"] = 0; var watch = new Watch(); Mine.Patch(h); api.Event.RegisterCallback(_ =>
+            {
+                Mine.Clear(); api.Event.RegisterRenderer(watch, EnumRenderStage.Before, "weatherrobot-frames"); api.Event.RegisterCallback(_ =>
+                {
+                    api.Event.UnregisterRenderer(watch, EnumRenderStage.Before); var t = watch.Times.Skip(1).OrderBy(v => v).ToArray(); if (t.Length < 20) { Tell(false, $"FRAMES {name}: only {t.Length} frames"); return; }
+                    double mean = t.Average(), worst = t.Skip(t.Length * 99 / 100).Average(); Tell(null, $"FRAMES {name}: {N(1000 / mean, "0")} a second, {N(mean, "0.0")} ms on average, {N(t[t.Length / 2], "0.0")} in the middle, {N(worst, "0.0")} for the slowest hundredth, {N(t[^1], "0.0")} at most, {t.Length} frames, {api.World.LoadedEntities.Count} beings"); Tell(null, $"MINE {name}: " + Mine.Say(t.Length));
+                }, secs * 1000);
+            }, 500);
+        });
+        // Bars, map and hands out of the picture, or back.
+        Command("wthud", _ => { api.Settings.Bool["immersiveFpMode"] = false; api.Input.GetHotKeyByCode("togglehud")?.Handler(null); });
         Command("wtclose", _ => { foreach (var g in api.Gui.OpenedGuis.ToArray()) if (g.DialogType == EnumDialogType.Dialog) g.TryClose(); });
         // How far the clouds go in ten seconds, against the wind that blows up there.
         Command("wtdrift", _ =>

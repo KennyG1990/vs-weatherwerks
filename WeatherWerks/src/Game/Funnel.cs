@@ -49,9 +49,10 @@ namespace WeatherWerks
             if (count == 0 || SkyView.Now == null) return; double now = weather.Now; spin += dt; var r = api.Render; var cam = api.World.Player.Entity.CameraPos; if (skin == null) Paint();
             for (int i = 0; i < count; i++)
             {
-                var w = list[i]; double p = w.Power(now); if (p <= 0) continue; w.Where(now, out double x, out double z); int foot = api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z); if (foot <= 0) foot = weather.Sea; double top = Math.Max(30, weather.Sea + SkyView.Now.Level + 6 - foot); Shape(w, p, top);
-                var me = api.World.Player.Entity.Pos; var prog = r.PreparedStandardShader((int)me.X, Math.Min(api.World.BlockAccessor.MapSizeY - 2, api.World.BlockAccessor.GetRainMapHeightAt((int)me.X, (int)me.Z) + 2), (int)me.Z); prog.Tex2D = skin.TextureId; prog.AlphaTest = .02f; prog.NormalShaded = 0; prog.DontWarpVertices = 1; prog.ViewMatrix = r.CameraMatrixOriginf; prog.ProjectionMatrix = r.CurrentProjectionMatrix; prog.ModelMatrix = matrix.Identity().Translate(x - cam.X, foot - cam.Y, z - cam.Z).Values;
-                r.GlDisableCullFace(); r.GlToggleBlend(true); r.RenderMesh(mesh); prog.Stop(); prog.AlphaTest = .05f; r.GlEnableCullFace();
+                var w = list[i]; double p = w.Power(now); if (p <= 0) continue; w.Where(now, out double x, out double z); int foot = api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z); if (foot <= 0) foot = weather.Sea; double top = Math.Max(30, weather.Sea + SkyView.Now.Level + 12 - foot); Shape(w, p, top);
+                var me = api.World.Player.Entity.Pos; var prog = r.PreparedStandardShader((int)me.X, Math.Min(api.World.BlockAccessor.MapSizeY - 2, api.World.BlockAccessor.GetRainMapHeightAt((int)me.X, (int)me.Z) + 2), (int)me.Z); prog.Tex2D = skin.TextureId; prog.FogDensityIn = api.Ambient.BlendedFogDensity * .35f; prog.AlphaTest = .02f;          // it hangs behind the rain, so it shows through it as a dark shape
+                prog.NormalShaded = 0; prog.DontWarpVertices = 1; prog.ViewMatrix = r.CameraMatrixOriginf; prog.ProjectionMatrix = r.CurrentProjectionMatrix; prog.ModelMatrix = matrix.Identity().Translate(x - cam.X, foot - cam.Y, z - cam.Z).Values;
+                r.GlDisableCullFace(); r.GlToggleBlend(true); r.RenderMesh(mesh); prog.AlphaTest = .05f; prog.Stop(); r.GlEnableCullFace();          // a value can only be set while the shader is on
             }
         }
 
@@ -61,7 +62,7 @@ namespace WeatherWerks
             bool fresh = data == null; data ??= new MeshData((Rings + 1) * (Sides + 1), Rings * Sides * 6, false, true, true, false); data.VerticesCount = 0; if (fresh) data.IndicesCount = 0; double down = 1 - Math.Min(1, p * 1.15), core = w.Core * (w.Spout ? .5 : .7) * (.55 + .45 * p); int shade = w.Spout ? 205 : 118;
             for (int j = 0; j <= Rings; j++)
             {
-                double h = down + (1 - down) * j / Rings, thin = Math.Min(1, (h - down) * 5 + .25), r = core * (.75 + .5 * h + (w.Spout ? 2.2 : 4.2) * h * h * h * h) * thin, sx = Math.Sin(h * 2.6 + spin * .5 + w.Key % 9) * 7 * h - 9 * h * h, sz = Math.Cos(h * 2.1 + spin * .37 + w.Key % 4) * 6 * h; double fade = Math.Min(1, (1 - h) * 6 + .15) * (down > 0 ? Math.Min(1, (h - down) * 6 + .1) : 1);
+                double h = down + (1 - down) * j / Rings, thin = Math.Min(1, (h - down) * 5 + .25), r = core * (.75 + .5 * h + (w.Spout ? 2.2 : 4.2) * h * h * h * h) * thin, sx = Math.Sin(h * 2.6 + spin * .5 + w.Key % 9) * 7 * h - 9 * h * h, sz = Math.Cos(h * 2.1 + spin * .37 + w.Key % 4) * 6 * h; double fade = Math.Min(1, (1 - h) * 5) * (down > 0 ? Math.Min(1, (h - down) * 6 + .1) : 1);
                 byte grey = (byte)Math.Min(255, shade * (.72 + .28 * h) + 14 * Math.Sin(h * 40 + spin * 3)); int color = ColorUtil.ToRgba((int)(238 * fade), grey, grey, (int)(grey * (w.Spout ? .97 : .94)));
                 for (int i = 0; i <= Sides; i++) { double a = Math.PI * 2 * i / Sides; data.AddVertexSkipTex((float)(sx + r * Math.Cos(a)), (float)(h * top), (float)(sz + r * Math.Sin(a)), color); int n = data.VerticesCount - 1; data.Uv[n * 2] = (float)(3.0 * i / Sides + w.Side * spin * (1.7 - h)); data.Uv[n * 2 + 1] = (float)(h * top / 26 - spin * .55); }
             }
