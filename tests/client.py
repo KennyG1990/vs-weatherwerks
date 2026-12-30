@@ -31,7 +31,14 @@ def trial():
             do("/wt put " + " ".join(map(str, a)), "DONE"); time.sleep(2); shot(f"{name}-{mode}-level", 20, 8, 3)
             if name in ("veil", "coldfront"): shot(f"{name}-{mode}-up", 20, 50, 1)
     do("/wt real", "DONE")
-PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial",)}
+def tools():
+    do("/wt stand", "DONE"); do("/time set 12:00"); do("/wt put -22 420 14 420 60", "DONE"); do("/wt show", "DONE"); time.sleep(3)
+    for yaw in (0, 180): shot(f"tools-{yaw}", yaw, 0, 2)
+    do("/wt put 16 700 0 0 0", "DONE"); time.sleep(8); shot("tools-high", 180, 0, 2); shot("tools-high-0", 0, 0, 2)
+def lands():
+    for name, lat, east in (("desert", 27, 0), ("rainforest", 3, 0), ("north", 60, 0)):
+        do(f"/wt goto {lat} {east}", "DONE", 120); time.sleep(12); do("/time set 11:00"); shot(name, 30, -4, 3); shot(name + "-far", 210, -4, 2); do("/wt say", "DONE")
+PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "lands")}
 world = "weather-test-" + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:
     h.ready(world); say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)

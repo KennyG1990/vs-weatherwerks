@@ -21,6 +21,6 @@ public sealed partial class Robot
     void Leave(string[] a)
     {
         int x = (int)Spawn.X, z = (int)Spawn.Z, y = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)) + 1, i = 0; foreach (string code in new[] { "barometer-north", "thermometer-north", "hygrometer-north", "windvane", "windsock" }) { var b = sapi.World.GetBlock(new AssetLocation("weatherwerks", code)); Check(b != null, code + " is there"); if (b != null) World.SetBlock(b.Id, new BlockPos(x + i++, y, z, 0)); }
-        sapi.World.Calendar.Add(14); Check(sapi.World.GridRecipes.Count(r => r.Output.ResolvedItemstack?.Collectible?.Code.Domain == "weatherwerks") >= 5, "each has its recipe");
+        sapi.World.Calendar.Add(14); Check(sapi.World.GridRecipes.Count(r => r.Output?.ResolvedItemStack?.Collectible?.Code.Domain == "weatherwerks") >= 5, "each has its recipe");
     }
 }
