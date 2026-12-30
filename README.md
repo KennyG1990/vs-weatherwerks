@@ -22,12 +22,19 @@ WeatherWerks throws out the game's random weather and puts air in its place. Air
 - **Coasts that breathe.** A breeze from the sea in the afternoon, from the land at night.
 - **Deserts where deserts belong.** New land has its rain forests at the equator, its deserts at 27 degrees, and wet western coasts in the north. Not because of a dice. Because of the wind.
 - **Fog, dew point, thunderheads.** You hear a storm before it arrives, and lightning strikes where the storm stands.
-- **Storms with a reason, and with teeth.** Typhoons grow over warm seas and have a calm eye. Tornadoes hang from the worst thunderclouds and throw about whatever is not under a roof. Hail, blizzards, a drought that outlasts your cistern. All of them announce themselves to those who look up.
+- **Tornadoes that look like tornadoes.** A cloud begins to turn, a funnel reaches down, dust whirls up to meet it. Thin ropes, cones and broad wedges, no two alike. They bend, they follow the ground, and one that meets your house stays there until the house is gone.
+- **Storms with a reason, and with teeth.** Typhoons grow over warm seas and have a calm eye. Waterspouts, hail, blizzards, a drought that outlasts your cistern. All of them announce themselves to those who look up.
 - **Where you build matters.** Hilltops have the wind for a mill and get the worst of a storm. Valleys are calm.
 - **Shelter counts.** A storm takes crops, thatch, glass and the sails you forgot to furl. Behind a wall, a wood or a hill they stay. Cold wind takes your warmth by the same table your weather service uses.
 - **Seven instruments to build.** Barometer, barograph, thermometer, hygrometer, wind vane, windsock, rain gauge. They do not predict anything. You do.
 - **Your farm keeps its climate.** Over a year the temperature, the frost and the rain are what they always were. They just come for a reason.
 - **Your server gets faster.** With 20 places loaded far apart, fields and mills in all of them and our other mods running, the weather costs about 0.01 ms a tick, 0.044 with a typhoon and a tornado at once. The game's own took 0.15 on the same day.
+
+| ![A tornado over the hills, dust at its foot, its top turning in the cloud](docs/media/tornado.jpg) | ![Blue sky in the eye of a typhoon, the wall of cloud all around](docs/media/typhoon-eye.jpg) |
+|---|---|
+| A tornado, 90 blocks away | In the eye of a typhoon |
+
+Both are taken in the running game, with a development version of the shader mod Sunbreak. Without it the game's own clouds stand in the same places.
 
 ---
 
