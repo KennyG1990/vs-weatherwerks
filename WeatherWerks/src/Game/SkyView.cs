@@ -26,7 +26,7 @@ namespace WeatherWerks
 
         /// <summary>For other mods on the player's computer that draw a sky of their own, without a reference to this one: api.ObjectCache["weatherwerks.sky"] is a System.Func&lt;double, double, float[], bool&gt;.</summary>
         public const string Shared = "weatherwerks.sky";
-        /// <summary>The sky over a place (x and z in blocks) now. Fills in, as far as the list is long: closed deck, high veil, heaps, tower, rain or snow, thunder (each 0 to 1), blocks above the sea where the clouds begin, and the wind up there in blocks a second as clouds drift, east and south. From any thread. A question costs about two millionths of a second.</summary>
+        /// <summary>The sky over a place (x and z in blocks) now. Fills in, as far as the list is long: closed deck, high veil, heaps, tower, rain or snow, thunder (each 0 to 1), blocks above the sea where the clouds begin, and the wind up there in blocks a second as clouds drift, east and south. This order stays as it is, anything new comes at the end. From any thread. A question costs about two millionths of a second.</summary>
         bool Over(double x, double z, float[] into)
         {
             if (into == null) return false; double days = weather.Now, w = RainOf(x, z); var m = Sky.At(x, z, days); var g = Sky.Under(m, x, z, days); var c = Sky.Clouds(m, x, z, days, w, g); if (weather.Game.OverridePrecipitation is { } order) Sky.Ordered(ref c, order);
