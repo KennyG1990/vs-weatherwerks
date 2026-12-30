@@ -26,5 +26,11 @@ static partial class Program
         bool holds = true; for (double c = -30; c <= 40; c += 5) for (double up = 0; up <= 240; up += 3) { double v = Sky.Aloft(Sky.Full(c), c, up); holds &= v >= 0 && v <= Sky.Full(c - Sky.Cooler * up) + 1e-9; } Check(holds && Sky.Aloft(1200, 20, -5) == 1200 && Math.Abs(Sky.Aloft(1200, 20, 40) / 1200 - .631) < .001 && Math.Abs(Sky.Aloft(1200, 20, 120) / 1200 - .251) < .001, $"40 blocks up {100 * Sky.Aloft(1200, 20, 40) / 1200:0} % of the water is left, 120 up {100 * Sky.Aloft(1200, 20, 120) / 1200:0} %, and never more than the air there can hold");
         // What it is about: air in a strong high and in a deep low, by the formula for damp air.
         double Rho(double hpa, double c, double rh) => (100 * hpa - .378 * rh * Sky.Full(c)) / (287.05 * (c + 273.15)); Check(Math.Abs(Rho(1013.25, 15, 0) - 1.225) < .001 && Math.Abs(Rho(1035, 0, 0) - 1.320) < .001 && Math.Abs(Rho(985, 25, .947) - 1.138) < .001, "a cubic metre of air weighs 1.225 kg on a standard day, 1.320 in a cold high and 1.138 in a warm damp low");
+        // How high the clouds are said to reach is how high the tallest tile is drawn. Single tiles are a little rough, so a third is allowed.
+        string tall = ""; bool same = true; foreach (var (name, c, from, to) in new[] { ("no cloud", new Cover(), 0, 1), ("a fair day", new Cover { Heaps = .55 }, 35, 90), ("steady rain", new Cover { Deck = 1, Rain = .9 }, 95, 160), ("a thunderstorm", new Cover { Tower = 1, Deck = .4, Rain = .8 }, 290, 410) })
+        {
+            double drawn = 0; for (int i = 0; i < 60; i++) for (int j = 0; j < 60; j++) drawn = Math.Max(drawn, sky.Look(c, i, j).Tall); double said = Sky.Tall(c); same &= said >= from && said <= to && Math.Abs(said - drawn) < 1 + .35 * drawn; tall += $" {name} {said:0} and {drawn:0},";
+        }
+        Check(same, $"blocks from the lower edge of the clouds to the top, as said and as drawn:{tall.TrimEnd(',')}");
     }
 }
