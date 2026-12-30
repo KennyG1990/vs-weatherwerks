@@ -81,7 +81,7 @@ namespace WeatherWerks.Air
         public double Up(in Mass m, in Cover c, in Ground g, double gap, double x, double z, double t, double above)
         {
             if (above <= 0) return 0; Wind(m, g, c.Shade, t, 10, out double e, out double s); double speed = Math.Sqrt(e * e + s * s), up = Math.Clamp(.45 * (e * g.RiseX + s * g.RiseZ), -5, 5) * Math.Exp(-above / 70) * (1 - Math.Exp(-above / 6));
-            double top = Math.Clamp(Base(gap), 12, 120), q = above / top, sun = Step(Globe.Warmth(Globe.Hour(t)), .4, .95) * Step(Globe.Usual(t, m.Degrees.V) + m.Warmth.V, 2, 24) * (1 - c.Shade) * (1 - .9 * g.Water) * (1 - .4 * m.Sinking) / (1 + speed * speed / 200);
+            double top = Math.Min(Ceiling(gap), 120), q = above / top, sun = Step(Globe.Warmth(Globe.Hour(t)), .4, .95) * Step(Globe.Usual(t, m.Degrees.V) + m.Warmth.V, 2, 24) * (1 - c.Shade) * (1 - .9 * g.Water) * (1 - .4 * m.Sinking) / (1 + speed * speed / 200);
             if (sun > .02 && q < 1.15) up += 4.2 * sun * Math.Pow(q, 1 / 3.0) * (1 - q / 1.15) * 1.6 * Blobs(x, z, t, m.Degrees.V);
             if (c.Tower > .2) { double high = above / 160; up += 9 * Step(c.Tower, .3, 1) * Math.Min(1, above / 40) * Math.Exp(-high * high) * (1 - Clamp01(c.Rain)) * (.4 + .6 * c.Thunder); }
             return up - 3 * Clamp01(c.Rain) * Clamp01(c.Tower) * (1 - Math.Exp(-above / 8)) * Math.Exp(-above / 150);

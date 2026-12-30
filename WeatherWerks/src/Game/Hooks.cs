@@ -26,7 +26,7 @@ namespace WeatherWerks
             lock (Id) {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
             if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(OneAtATime), typeof(NewLand.Read));
-            if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo), typeof(Snow)); }
+            if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo), typeof(Streaks), typeof(Drops), typeof(Snow)); }
             }
         }
         public static void Out() { lock (Id) { if (--users > 0) return; users = 0; harmony?.UnpatchAll(Id); harmony = null; client = false; } }
@@ -111,15 +111,27 @@ namespace WeatherWerks
         [HarmonyPatch(typeof(ShaderProgramBase), nameof(ShaderProgramBase.Use))] static class LeanTo
         { static void Postfix(ShaderProgramBase __instance) { if (SkyView.Now is { } v && __instance.uniformLocations.TryGetValue(Lean.Name, out int at) && at >= 0) __instance.Uniform(Lean.Name, v.LeanX, v.LeanZ); } }
 
+        /// <summary>The game turns every streak of rain to the same side, whichever way the drop flies. One line of its shader is changed so that the streak lies along the way of the drop. If the line is not there as expected, everything stays as it is.</summary>
+        [HarmonyPatch(typeof(ShaderRegistry), "HandleIncludes")] static class Streaks
+        {
+            const string Turn = "mvmat = mvmat * rotationZ(zangle);", Along = "u = normalize(u);"; public const string Name = "mvmat[1].xyz = mat3(modelViewMatrix) * -u;";
+            static void Prefix(ref string shaderCode) { int at = shaderCode?.IndexOf(Turn, StringComparison.Ordinal) ?? -1; if (at > 0 && shaderCode.IndexOf(Along, StringComparison.Ordinal) is > 0 and var u && u < at && shaderCode.Contains("vec3 u = particleDir.xyz;")) shaderCode = shaderCode.Replace(Turn, Name); }
+        }
+
+        /// <summary>Rain begins above the player and the wind carries it off, so in a gale most of it would come down behind. It begins on the side the wind comes from.</summary>
+        [HarmonyPatch(typeof(WeatherSimulationParticles), "SpawnRainParticles")] static class Drops
+        { static void Prefix(ref IAsyncParticleManager manager, Vec3f ___windSpeed) { if (Weather.Client != null && ___windSpeed != null) manager = new Aside { To = manager, Rain = true, X = Math.Clamp(-8.4f * ___windSpeed.X, -25, 25), Z = Math.Clamp(-8.4f * ___windSpeed.Z, -25, 25) }; } }
+
         /// <summary>The game lets snow begin on the side the wind comes from, but only for winds to the east and south, the ones it knew. For the others it is moved over here.</summary>
         [HarmonyPatch(typeof(WeatherSimulationParticles), "SpawnSnowParticles")] static class Snow
         {
             static void Prefix(ref IAsyncParticleManager manager, Vec3f ___windSpeed) { if (Weather.Client != null && ___windSpeed != null && (___windSpeed.X < 0 || ___windSpeed.Z < 0)) manager = new Aside { To = manager, X = Math.Max(0, -___windSpeed.X) * 22, Z = Math.Max(0, -___windSpeed.Z) * 22 }; }
-            sealed class Aside : IAsyncParticleManager
-            {
-                public IAsyncParticleManager To; public float X, Z; public IBlockAccessor BlockAccess => To.BlockAccess; public int ParticlesAlive(EnumParticleModel model) => To.ParticlesAlive(model);
-                public int Spawn(IParticlePropertiesProvider p) { if (p is SimpleParticleProperties s) { s.MinPos.Add(X, 0, Z); s.AddPos.Add(X, 0, Z); } return To.Spawn(p); }
-            }
+        }
+        sealed class Aside : IAsyncParticleManager
+        {
+            public IAsyncParticleManager To; public float X, Z; public bool Rain; public IBlockAccessor BlockAccess => To.BlockAccess; public int ParticlesAlive(EnumParticleModel model) => To.ParticlesAlive(model);
+            // The splashes on the ground come with the rain. They stay where they are.
+            public int Spawn(IParticlePropertiesProvider p) { if (p is SimpleParticleProperties s) { if (!Rain) { s.MinPos.Add(X, 0, Z); s.AddPos.Add(X, 0, Z); } else if (s.VertexFlags < 0) s.MinPos.Add(X, 0, Z); } return To.Spawn(p); }
         }
 
         /// <summary>Haze, light, thunder and the sound of the wind around the player.</summary>

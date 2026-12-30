@@ -19,16 +19,21 @@ def do(c, until=None, secs=60):
         new = lines()[n:]
         if any(until in l for l in new): [say(l[:400]) for l in new if not l.startswith("DONE")]; return new
         time.sleep(.15)
-    if until: say("FAIL no answer to", c)
+    if until: say("FAIL no answer to", c); slow()
+busy = 0
+def slow():
+    """A computer that is too busy to answer gives no pictures either. Then the turn goes to somebody else."""
+    global busy; busy += 1
+    if busy >= 3: raise SystemExit("the computer is too busy for the game, stopped")
 def shot(name, yaw=0, pitch=0, wait=2.5): do(f".wtlook {yaw} {pitch}"); time.sleep(wait); cb1.save_shot_fast(shots / (name + ".png"))
 # Where the player stands: kilometres east and north of the middle of a low with its fronts.
 TRIAL = dict(veil=(-22, 420, 14, 620, 260), warmfront=(-22, 420, 14, 420, 60), warmair=(-22, 420, 14, 180, -330), coldfront=(-22, 420, 14, 20, -330), behind=(-22, 420, 14, -330, -200), high=(16, 700, 0, 0, 0))
 def trial():
-    do("/wt stand", "DONE"); do("/time set 11:00"); do(".wtagree", "server and client")
+    do("/wt stand", "DONE"); do("/time set 11:00"); do(".wtshaders", "SHADERS", 10); do(".wtagree", "server and client"); time.sleep(12); do(".wtagree", "server and client")
     for mode in (1, 2):
         do(f".wtclouds {mode}"); time.sleep(3)
         for name, a in TRIAL.items():
-            do("/wt put " + " ".join(map(str, a)), "DONE"); time.sleep(2); shot(f"{name}-{mode}-level", 20, 8, 3)
+            do("/wt put " + " ".join(map(str, a)), "DONE"); time.sleep(2); shot(f"{name}-{mode}-level", 20, 8, 3); do(".wtsight", "SIGHT", 10)
             if name in ("veil", "coldfront"): shot(f"{name}-{mode}-up", 20, 50, 1)
     do("/wt real", "DONE")
 def tools():
@@ -37,16 +42,17 @@ def tools():
     do(".wtread", "can be read", 10); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); shot("tools-high-0", 0, 0, 1); shot("tools-high-180", 180, 0, 1); do(".wtread", "can be read", 10); do(".wtwords", "WORDS", 10)
 def book():
     for page in ("air", "wind", "fronts", "clouds", "land", "climate", "instruments"): do(f".wtpage weatherwerks-{page}", "PAGE", 20); time.sleep(3 if page == "air" else 1); cb1.save_shot_fast(shots / f"book-{page}.png")
-    do(".wtpage block-weatherwerks:barometer-north", "PAGE", 20); time.sleep(1); cb1.save_shot_fast(shots / "book-barometer.png"); do(".wtclose"); time.sleep(1)
+    [(do(f".wtpage block-weatherwerks:{b}", "PAGE", 20), time.sleep(1), cb1.save_shot_fast(shots / f"book-{b}.png")) for b in ("barometer-north", "thermometer-north", "hygrometer-north", "windvane", "windsock")]; do(".wtclose"); time.sleep(1)
 def winds():
     """A gale of one strength from four sides: clouds, plants and water."""
     do("/wt calm"); do("/wt stand", "DONE"); do("/time set 12:00")
     for name, east, north in (("west", 0, -420), ("east", 0, 420), ("south", 420, 0), ("north", -420, 0)):
-        do(f"/wt put -34 420 0 {east} {north}", "DONE"); time.sleep(6); do(".wtsway", "SWAY", 10); shot(f"gale-from-{name}", 0, -14, 1); do(".wtdrift", "DONE drift", 20)
+        do(f"/wt put -34 420 0 {east} {north}", "DONE"); time.sleep(6); do(".wtsway", "SWAY", 10); do(".wtsight", "SIGHT", 10); shot(f"gale-from-{name}", 0, -14, 1); shot(f"gale-from-{name}-side", 90, 4, 1); do(".wtdrift", "DONE drift", 20)
+    do(".wtclouds 1"); time.sleep(3); do(".wtdrift", "DONE drift", 20); do("/wt put -34 420 0 0 -420", "DONE"); time.sleep(6); do(".wtdrift", "DONE drift", 20); do(".wtclouds 2")
 def weathers():
-    """Fog on a clear autumn morning, a thunderstorm on a July afternoon, snow in January."""
-    do("/wt stand", "DONE"); do("/wt date 9.6 5.4", "DONE"); do("/wt put 14 700 0 0 0", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsway", "SWAY", 10); shot("fog", 30, 0, 1); do("/time set 14:00"); time.sleep(9); do("/wt say", "DONE"); shot("fog-gone", 30, 0, 1)
-    do("/wt date 6.5 15", "DONE"); do("/wt put -26 420 16 20 -330", "DONE"); do("/wt strikes from"); time.sleep(4); shot("thunder", 20, 8, 1)
+    """Fog on a clear morning in the rain forest, a thunderstorm on a July afternoon, snow in January."""
+    do("/wt goto 3 0", "DONE", 150); do("/wt date 9.6 5.8", "DONE"); do("/wt put 5 900 0 0 0", "DONE"); time.sleep(12); do(".wtsight", "SIGHT", 10); do("/wt say", "DONE"); do(".wtsway", "SWAY", 10); shot("fog", 30, 0, 1); do("/time set 14:00"); time.sleep(9); do("/wt say", "DONE"); shot("fog-gone", 30, 0, 1)
+    do("/wt goto 47 0", "DONE", 150); do("/wt date 6.5 15", "DONE"); do("/wt put -26 420 16 20 -330", "DONE"); do("/wt strikes from"); time.sleep(4); shot("thunder", 20, 8, 1)
     for i in range(14): time.sleep(1.2); cb1.save_shot_fast(shots / f"thunder-{i:02}.png")
     time.sleep(30); do("/wt strikes", "STRIKES")
 def snow():
@@ -70,7 +76,7 @@ def ships():
 def one(p):
     say("----", p)
     try: PARTS[p]()
-    except Exception as e: say("FAIL", p, "broke off:", repr(e)[:300])
+    except Exception as e: say("FAIL", p, "broke off:", repr(e)[:300]); slow()
 PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships")}
 world = ("atlas-ship-test-" if "ships" in sys.argv[1:] else "weather-test-") + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:

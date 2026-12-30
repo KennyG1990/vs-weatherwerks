@@ -29,7 +29,7 @@ namespace WeatherWerks
         /// <summary>Clouds at the player, drawn out over a few seconds.</summary>
         double deck, tower, rain, gap; double level = double.NaN; double driftX, driftZ, mist, inCloud, floor; float strength;
 
-        /// <summary>Blocks above the sea where the clouds hang.</summary>
+        /// <summary>Blocks above the sea where the clouds hang. The land around lifts them with it.</summary>
         public double Level => level;
 
         /// <summary>Where plants lean, one block long.</summary>
@@ -41,7 +41,7 @@ namespace WeatherWerks
             ref readonly var m = ref weather.Mass(p.X, p.Z, days); var c = weather.Cover(p.X, p.Z, days, w);
             deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
             // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
-            double low = Math.Max(12, Sky.Base(gap)), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
+            double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Ceiling(gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
             if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
             weather.Game.CloudLevelRel = (float)((weather.Sea + level) / api.World.BlockAccessor.MapSizeY);
             Sky.Wind(m, days, level, 0, out double e, out double s); double scale = 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay); driftX = e * scale; driftZ = s * scale;

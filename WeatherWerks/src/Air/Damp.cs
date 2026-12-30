@@ -26,5 +26,7 @@ namespace WeatherWerks.Air
 
         /// <summary>A parcel of air that rises cools by a degree in about 125 metres more than its dew point does. There the cloud begins. In blocks above the ground.</summary>
         public static double Base(double gap) => gap * 125 / MetresUp;
+        /// <summary>Where the clouds of the whole sky begin, in blocks above the land around: 1000 metres is the lowest, as under most rain. A cloud further down is fog, and that has its own rule.</summary>
+        public static double Ceiling(double gap) => Math.Max(40, Base(gap));
     }
 }

@@ -4,18 +4,18 @@ static partial class Program
     /// <summary>Humidity over a year, held against what weather stations measure in such climates.</summary>
     static void Damp()
     {
-        var globe = World(); var sky = new Sky(globe); bool never = true, day = true; double rainy = 0; int rains = 0;
+        var globe = World(); var sky = new Sky(globe); bool never = true, day = true, over = true; double rainy = 0; int rains = 0;
         foreach (var (name, lat, w, from, to) in new[] { ("desert", 28.0, .08, .15, .45), ("steppe", 45.0, .3, .45, .68), ("temperate", 48.0, .55, .66, .85), ("rainy coast", 52.0, .8, .75, .93), ("rain forest", 2.0, .9, .76, .93) })
         {
-            double z = 487000 + 50000 * (1 - lat / 90), sum = 0, dawn = 0, noon = 0, low = 0; int n = 0, fogs = 0, nd = 0, nn = 0;
+            double z = 487000 + 50000 * (1 - lat / 90), sum = 0, dawn = 0, noon = 0, low = 0, least = 1e9; int n = 0, fogs = 0, nd = 0, nn = 0;
             for (int p = 0; p < 4; p++) for (double t = .02; t < 108; t += 1 / 12.0)
             {
                 double x = Mid + p * 21000; var m = sky.At(x, z, t); var c = sky.Clouds(m, x, z, t, w, default); double gap = sky.Gap(m, t, w, c.Wet, c.Shade), hour = globe.Hour(t), celsius = globe.Usual(t, lat) + m.Warmth.V + (Globe.Warmth(hour) - .5) * Sky.Swing(w, c.Shade), rh = Sky.Humidity(celsius, gap);
-                never &= gap >= 0 && rh <= 1.0000001 && rh > .02; sum += rh; n++; low += Sky.Base(gap); if (gap < .6) fogs++; if (hour > 3 && hour < 5.5) { dawn += rh; nd++; } if (hour > 15 && hour < 17.5) { noon += rh; nn++; } if (c.Rain > .1) { rainy += rh; rains++; }
+                never &= gap >= 0 && rh <= 1.0000001 && rh > .02; sum += rh; n++; low += Sky.Ceiling(gap); least = Math.Min(least, Sky.Ceiling(gap)); if (gap < .6) fogs++; if (hour > 3 && hour < 5.5) { dawn += rh; nd++; } if (hour > 15 && hour < 17.5) { noon += rh; nn++; } if (c.Rain > .1) { rainy += rh; rains++; }
             }
-            double mean = sum / n; day &= dawn / nd > noon / nn + .08; Check(mean > from && mean < to, $"{name}: {100 * mean:0} % humidity over a year (stations measure {100 * from:0} to {100 * to:0}), {100 * dawn / nd:0} at dawn, {100 * noon / nn:0} in the afternoon, full {100.0 * fogs / n:0.0} % of the time, clouds {low / n:0} blocks up");
+            double mean = sum / n; day &= dawn / nd > noon / nn + .08; Check(mean > from && mean < to, $"{name}: {100 * mean:0} % humidity over a year (stations measure {100 * from:0} to {100 * to:0}), {100 * dawn / nd:0} at dawn, {100 * noon / nn:0} in the afternoon, full {100.0 * fogs / n:0.0} % of the time, clouds {low / n:0} blocks up"); over &= least >= 40;
         }
-        Check(never, "the dew point is never above the temperature"); Check(day, "drier in the afternoon than at dawn, everywhere"); Check(rainy / rains > .86, $"{100 * rainy / rains:0} % humidity in the rain");
+        Check(never, "the dew point is never above the temperature"); Check(over, "no cloud hangs lower than 40 blocks above the land"); Check(day, "drier in the afternoon than at dawn, everywhere"); Check(rainy / rains > .86, $"{100 * rainy / rains:0} % humidity in the rain");
         // The same place in a high, in the warm air ahead of a cold front and in the air behind it.
         double At(Mass m) => sky.Spread(m, 60, .5, -.5); double plain = At(new Mass { Degrees = 45 }), warm = At(new Mass { Degrees = 45, Tropical = 1 }), cold = At(new Mass { Degrees = 45, Polar = 1 }), high = At(new Mass { Degrees = 45, Sinking = 1 });
         Check(warm < plain && plain < cold && plain < high, $"degrees between temperature and dew point: {warm:0.0} in warm sea air, {plain:0.0} as usual, {cold:0.0} behind a cold front, {high:0.0} in a high");

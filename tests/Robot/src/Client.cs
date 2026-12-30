@@ -21,7 +21,7 @@ public sealed partial class Robot
             var was = skies.ToDictionary(k => k.Key, k => Where(k.Value)); api.Event.RegisterCallback(_ =>
             {
                 var p = api.World.Player.Entity.Pos; var w = Weather.Client; w.Sky.Wind(w.Mass(p.X, p.Z, w.Now), w.Now, SkyView.Now.Level, 0, out double e, out double s);
-                foreach (var (t, r) in skies.ToArray()) { var (x, z) = Where(r); double dx = (x - was[t].x) / 10, dz = (z - was[t].z) / 10, v = Math.Sqrt(dx * dx + dz * dz), wind = Math.Sqrt(e * e + s * s), cos = (dx * e + dz * s) / v / wind; Tell(v > .05 && cos > .95, $"DRIFT {t.Name}: {N(dx, "0.00")} east {N(dz, "0.00")} south, blocks a second, {N(Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI, "0")} degrees from the wind up there of {N(e)} east {N(s)} south m/s"); }
+                foreach (var (t, r) in skies.ToArray()) { if ((t.Name == "CloudRendererMap") != (api.Settings.Int.Get("cloudRenderMode", 0) == 1)) continue; var (x, z) = Where(r); double dx = (x - was[t].x) / 10, dz = (z - was[t].z) / 10, v = Math.Sqrt(dx * dx + dz * dz), wind = Math.Sqrt(e * e + s * s), cos = (dx * e + dz * s) / v / wind; Tell(v > .05 && cos > .95, $"DRIFT {t.Name}: {N(dx, "0.00")} east {N(dz, "0.00")} south, blocks a second, {N(Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI, "0")} degrees from the wind up there of {N(e)} east {N(s)} south m/s"); }
                 Tell(null, "DONE drift");
             }, 10000);
         });
@@ -33,6 +33,10 @@ public sealed partial class Robot
         });
         // The same strength from four sides moves plants and water by the same numbers, and plants lean to where the wind goes.
         Command("wtsway", _ => { var u = api.Render.ShaderUniforms; var v = GlobalConstants.CurrentSurfaceWindSpeedClient; Tell(null, $"SWAY strength {N(u.WindSpeed, "0.00")} water {N(u.WaterWaveIntensity, "0.00")}, wind {N(v.X, "0.00")} east {N(v.Z, "0.00")} south, plants lean {N(SkyView.Now.LeanX, "0.00")} east {N(SkyView.Now.LeanZ, "0.00")} south, fog {N(u.FlagFogDensity, "0.000")} light {N(u.DropShadowIntensity, "0.00")}"); });
-        Command("wtwords", _ => { var bad = new[] { "game:tabname-weatherwerks", "worldattribute-weatherwerksClimate", "worldattribute-weatherwerksClimate-desc", "worldconfig-weatherwerksClimate-Enabled" }.Where(k => !Lang.HasTranslation(k)).ToArray(); Tell(null, "WORDS missing: " + string.Join(", ", bad)); });
+        Command("wtwords", _ => { var bad = new[] { "game:tabname-weatherwerks", "worldattribute-weatherwerksClimate", "worldattribute-weatherwerksClimate-desc" }.Where(k => !Lang.HasTranslation(k)).ToArray(); Tell(bad.Length == 0, "WORDS " + (bad.Length == 0 ? "are all there" : "missing: " + string.Join(", ", bad))); });
+        // How far one can see before nine tenths are haze. In the cloud and in fog it may be short, everywhere else not.
+        Command("wtsight", _ => { var p = api.World.Player.Entity.Pos; double far = Math.Log(10) / Math.Max(1e-6, api.Ambient.BlendedFogDensity), up = p.Y - Weather.Client.Sea; Tell(far > 200 || api.Ambient.BlendedFlatFogDensity < -.02 || up > SkyView.Now.Level - 5, $"SIGHT {N(far, "0")} blocks, clouds {N(SkyView.Now.Level - up, "0")} above the player, flat fog {N(api.Ambient.BlendedFlatFogDensity, "0.000")}"); });
+        // Both changed lines of the shaders are in what the graphics card got.
+        Command("wtshaders", _ => { var all = Enum.GetValues<EnumShaderProgram>().Select(e => { try { return api.Shader.GetProgram((int)e); } catch { return null; } }).Where(s => s?.VertexShader?.Code != null).ToArray(); int lean = all.Count(s => s.VertexShader.Code.Contains("weatherLean")), rain = all.Count(s => s.VertexShader.Code.Contains("mat3(modelViewMatrix) * -u")); Tell(lean > 3 && rain == 1 && all.All(s => !s.LoadError), $"SHADERS {all.Length} loaded, plants lean in {lean}, rain follows its way in {rain}"); });
     }
 }

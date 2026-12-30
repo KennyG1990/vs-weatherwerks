@@ -22,8 +22,9 @@ public sealed partial class Robot
     {
         var hooks = typeof(Weather).Assembly.GetType("WeatherWerks.Hooks"); string why = ""; int before = HarmonyLib.Harmony.GetAllPatchedMethods().Count(), after = 0;
         try { hooks.GetMethod("In").Invoke(null, new object[] { true }); after = HarmonyLib.Harmony.GetAllPatchedMethods().Count(); } catch (Exception e) { why = (e.InnerException ?? e).ToString(); }
-        hooks.GetMethod("Out").Invoke(null, null); Check(why == "" && after >= before + 9, $"the hooks for the player's side fit this version of the game, {after - before} places {why}");
+        hooks.GetMethod("Out").Invoke(null, null); Check(why == "" && after >= before + 11, $"the hooks for the player's side fit this version of the game, {after - before} places {why}");
         // The line of the shader that lets plants lean is there once, as the hook expects.
         string file = Path.Combine(AppContext.BaseDirectory, "assets/game/shaderincludes/vertexwarp.vsh"), text = File.Exists(file) ? File.ReadAllText(file) : ""; Check(text.Split("worldPos.x += bend + strength *").Length == 2 && text.Contains("uniform float windSpeed;"), "the line of the shader for plants is as expected");
+        file = Path.Combine(AppContext.BaseDirectory, "assets/game/shaders/particlesquad.vsh"); text = File.Exists(file) ? File.ReadAllText(file) : ""; Check(text.Split("mvmat = mvmat * rotationZ(zangle);").Length == 2 && text.Contains("vec3 u = particleDir.xyz;") && text.Contains("u = normalize(u);"), "the line of the shader for rain is as expected");
     }
 }
