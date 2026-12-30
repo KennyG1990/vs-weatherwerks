@@ -7,7 +7,7 @@ namespace WeatherWerks.Air
     public interface IHeights { double Top(int squareX, int squareZ, out bool sure); }
 
     /// <summary>
-    /// What hills do to the wind. The land around a place, the mean of about a hundred blocks to each side, is what height is counted from: a summit stands up in the strong wind, a valley floor lies in the weak one.
+    /// What hills do to the wind. The land around a place, the mean of about a hundred blocks to each side, is what height is counted from: a summit stands up in the strong wind, a valley floor lies in the weak one. Down in a valley a part of the height over its own floor counts, so a taller tower has more wind there too.
     /// And a hill casts a shadow of calm, up to ten times as long as it is high. In the first four times all of it counts.
     /// The land does not change, so it is worked out once for a point every 32 blocks and for 16 directions, only where somebody asks, in tables that never grow, a megabyte at most. From any thread.
     /// </summary>
@@ -15,6 +15,8 @@ namespace WeatherWerks.Air
     {
         /// <summary>So much of the wind the full shadow takes.</summary>
         public const double Takes = .5;
+        /// <summary>So much of the height over the ground right here counts where the land around is higher.</summary>
+        public const double Own = .3;
         /// <summary>The shadow has no sharp edge. Less than so many blocks, and somebody walking over the crest would feel a jolt.</summary>
         const double Edge = 12;
         const int Side = 32, Ways = 16, Rim = 3, Tiles = 1 << 13, Points = 1 << 12; const long Again = 60000;
@@ -24,7 +26,7 @@ namespace WeatherWerks.Air
 
         sealed class Tile { public int X, Z; public double Top; public bool Sure; public long Until; }
         /// <summary>For each direction how high the shadow reaches, and how high all of it reaches.</summary>
-        internal sealed class Point { public int X, Z; public double Land; public long Until; public readonly float[] High = new float[Ways], Full = new float[Ways]; }
+        internal sealed class Point { public int X, Z; public double Land, Here; public long Until; public readonly float[] High = new float[Ways], Full = new float[Ways]; }
         Tile[] tiles = new Tile[Tiles]; Point[] points = new Point[Points]; readonly IHeights heights; readonly Func<long> clock; int made;
         /// <summary>Points that were worked out so far.</summary>
         public int Made => made;
@@ -52,9 +54,9 @@ namespace WeatherWerks.Air
         {
             // Two places for each, or two mills far apart that share one would push each other out for ever.
             var all = points; int slot = Slot(x, z, Points / 64); var p = all[slot]; if (Fits(p, x, z)) return p; var old = p; p = all[slot ^ Points / 2]; if (Fits(p, x, z)) return p;
-            double sum = 0; int n = 0; bool sure = true; for (int i = -Rim; i <= Rim; i++) for (int j = -Rim; j <= Rim; j++) { var t = Square(x + i, z + j); sure &= t.Sure; if (!double.IsNaN(t.Top)) { sum += t.Top; n++; } }
+            double sum = 0, here = 0; int n = 0; bool sure = true; for (int i = -Rim; i <= Rim; i++) for (int j = -Rim; j <= Rim; j++) { var t = Square(x + i, z + j); sure &= t.Sure; if (!double.IsNaN(t.Top)) { sum += t.Top; n++; } if (i == 0 && j == 0) here = t.Top; }
             // Not all of them in the same moment.
-            p = new Point { X = x, Z = z, Land = n > 0 ? sum / n : 0, Until = sure ? 0 : Later(x, z) }; Array.Fill(p.Full, float.NaN); Interlocked.Increment(ref made); if (old != null && (old.X != x || old.Z != z)) all[slot ^ Points / 2] = old; return all[slot] = p;
+            p = new Point { X = x, Z = z, Land = n > 0 ? sum / n : 0, Until = sure ? 0 : Later(x, z) }; p.Here = double.IsNaN(here) ? p.Land : here; Array.Fill(p.Full, float.NaN); Interlocked.Increment(ref made); if (old != null && (old.X != x || old.Z != z)) all[slot ^ Points / 2] = old; return all[slot] = p;
         }
         bool Fits(Point p, int x, int z) { if (p == null || p.X != x || p.Z != z) return false; long until = Volatile.Read(ref p.Until); return until == 0 || clock() < until; }
         long Later(int x, int z) => clock() + Again + ((x * 7 + z * 13) & 31) * 500;
@@ -78,6 +80,11 @@ namespace WeatherWerks.Air
             double Mix(double p, double q, double r, double s) => (p + (q - p) * x) * (1 - z) + (r + (s - r) * x) * z;
             /// <summary>Blocks above the sea of the land around.</summary>
             public double Land => Mix(a.Land, b.Land, c.Land, d.Land);
+            /// <summary>How far above the ground something so many blocks above the sea is for the wind: over the land around, or a part of what it is over the ground right here if that is more. Never below 0.</summary>
+            public double Above(double y) => Math.Max(0, Math.Max(y - Land, Own * (y - Here)));
+            double Here => Mix(a.Here, b.Here, c.Here, d.Here);
+            /// <summary>The other way round: how many blocks above the sea one has to be, to be so many above the ground for the wind.</summary>
+            public double Level(double above) => Math.Min(Land + above, Here + above / Own);
             /// <summary>How deep in the shadow of a hill something so many blocks above the sea is, 0 to 1, in a wind that goes this way.</summary>
             public double Hidden(double y, double east, double south)
             {

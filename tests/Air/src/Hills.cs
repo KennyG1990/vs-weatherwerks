@@ -14,7 +14,7 @@ static partial class Program
         var globe = World(); double z48 = At(globe, 48), plain = 0; var sky = new Sky(globe) { NoBelts = true }; var m = new Mass { Pressure = new Slope(1013, .0024, 0), Degrees = globe.Degrees(z48) };
         double Speed(double above) { sky.Wind(m, 300, above, 0, out double e, out double s); return Math.Sqrt(e * e + s * s); } plain = Speed(1);
         double Hidden(Hills h, double x, double z, double y, double turn = 0) => h.At(x, z).Hidden(y, Math.Cos(turn), Math.Sin(turn));
-        double Of(Hills h, Relief r, double x, double up, double z = 0, double turn = 0) { double y = Math.Max(0, r.High(x, z)) + up; return Speed(y - h.At(x, z).Land) * (1 - Hills.Takes * Hidden(h, x, z, y, turn)) / plain; }
+        double Of(Hills h, Relief r, double x, double up, double z = 0, double turn = 0) { double y = Math.Max(0, r.High(x, z)) + up; return Speed(h.At(x, z).Above(y)) * (1 - Hills.Takes * Hidden(h, x, z, y, turn)) / plain; }
         (Relief, Hills) Of2(Func<double, double, double> high) { var r = new Relief { High = high }; return (r, new Hills(r)); } string P(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture); bool In(double v, double a, double b) => v >= a && v <= b;
 
         // ---- the ground holds the wind back wherever the ground is, not only at the coast
@@ -28,6 +28,9 @@ static partial class Program
 
         // ---- a valley across the wind, and a ship under a coast
         var (valley, c) = Of2((x, _) => 40 - 30 / (1 + Math.Pow(x / 90, 6))); double near = Of(c, valley, -50, 1), middle = Of(c, valley, 0, 1), other = Of(c, valley, 50, 1); Check(near < middle && middle < other && other < .9, $"in a valley 30 deep it is calmest under the slope that the wind comes over: {P(near)}, {P(middle)}, {P(other)}");
+        // A gorge 50 deep. The higher the tower, the more wind it has, down on the floor as well. From above the land around alone it would be the same up to 27 blocks.
+        var (gorge, deepest) = Of2((x, _) => 60 - 50 / (1 + Math.Pow(x / 48, 6))); double Tower(double up) => Speed(deepest.At(0, 0).Above(10 + up)) / plain; Check(In(Tower(2), .85, 1.05) && Tower(10) > 1.1 * Tower(2) && Tower(20) > 1.1 * Tower(10) && Tower(30) > 1.05 * Tower(20) && Tower(30) < Speed(30) / plain, $"on the floor of a gorge 50 deep a tower has {P(Tower(2))} of the wind at 2 blocks, {P(Tower(10))} at 10, {P(Tower(20))} at 20 and {P(Tower(30))} at 30, on a plain {P(Speed(30) / plain)}");
+        bool back = true; foreach (var h in new[] { a, deepest }) for (int x = -300; x <= 300; x += 25) { var at = h.At(x, 0); back &= Math.Abs(at.Above(at.Level(2)) - 2) < 1e-9; } Check(back, "two blocks above the ground are two blocks, on the hill, beside it and in the gorge");
         var (coast, d) = Of2((x, _) => 20 / (1 + Math.Exp(Math.Clamp(x / 6, -50, 50)))); double sea = Speed(3) / plain, close = Of(d, coast, 40, 3) / sea, off = Of(d, coast, 200, 3) / sea, mast = Of(d, coast, 40, 15); Check(close < .6 && off > .97 && mast > sea, $"a ship 40 blocks off a coast 20 high has {P(close)} of the wind of the open sea, at 200 blocks {P(off)}, and its masthead {P(mast / sea)}");
 
         // ---- the same from every side, and no jolts
