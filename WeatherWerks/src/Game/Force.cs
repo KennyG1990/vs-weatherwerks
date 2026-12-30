@@ -76,18 +76,19 @@ namespace WeatherWerks
         ModSystemBlockReinforcement plumb;
 
         /// <summary>Metres a second in the gusts over open ground here.</summary>
-        public double Blows(double x, double z) => weather.Strength(x, Math.Max(weather.Sea, api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)) + 2, z, false) * Sky.GameWind * Gusts;
+        public double Blows(double x, double z) => weather.Over(x, api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z) + 2, z) * Sky.GameWind * Gusts;
 
         /// <summary>So many looks at the tops around a place where the gusts are that strong. Each stands for so many seconds over its share of the ground.</summary>
         public void Look(double x, double z, double gusts, int looks, double weight = .25)
         {
-            if (holds == null) Weigh(); var a = api.World.BlockAccessor;
+            if (holds == null) Weigh(); var a = api.World.BlockAccessor; int here = a.GetRainMapHeightAt((int)x, (int)z);
             for (int i = 0; i < looks; i++)
             {
                 int bx = (int)x + dice.Next(-Around, Around + 1), bz = (int)z + dice.Next(-Around, Around + 1), y = a.GetRainMapHeightAt(bx, bz); if (y <= 0) continue; var b = a.GetBlock(at.Set(bx, y, bz)); float hold = b.Id < holds.Length ? holds[b.Id] : 0;
                 // What the rain falls through, the map does not name. It stands one higher.
                 if (hold == 0) { b = a.GetBlock(at.Set(bx, y + 1, bz)); if (b.Id == 0 || (hold = b.Id < holds.Length ? holds[b.Id] : 0) == 0) continue; y++; }
-                double wind = gusts <= hold ? 0 : gusts * weather.Shelter(bx + .5, y + 1, bz + .5);          // from its top, so that plants of one field do not hide each other
+                // Up on a hill it blows harder than where the player is. What bears even that is not looked at more closely.
+                double wind = gusts * (1.15 + Math.Clamp((y - here) * .05, 0, .7)) <= hold ? 0 : weather.Felt(bx + .5, y + 1, bz + .5) * Sky.GameWind * Gusts;          // from its top, so that plants of one field do not hide each other
                 // Hail comes from above, no wall keeps it off. It beats down crops and breaks the glass of a roof.
                 if ((b is BlockCrop || Glass(b)) && weather.Hail(bx, bz) is > .3 and var hail) wind = Math.Max(wind, (b is BlockCrop ? Crop : Pane) * (1 + .35 * hail)); if (wind <= hold) continue;
                 // Twice the wind, four times the push. At half as much again as it bears a thing is gone in some minutes.

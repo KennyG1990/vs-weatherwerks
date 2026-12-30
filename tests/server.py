@@ -41,6 +41,10 @@ def main(parts):
     mods = build.build(robot=True); good = True
     if "storms" in parts:
         s = Server("storms", mods); ok = s.start() and s.ask("storm"); ok = ok and s.ask("twist"); rc = s.stop(); this = report("what storms do", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "hills" in parts:
+        s = Server("hills", mods); ok = s.start() and s.ask("hills", secs=240); rc = s.stop(); this = report("hills and the wind", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "balance" in parts:
+        s = Server("balance", mods, kind="standard"); ok = s.start() and s.ask("balance", secs=400); rc = s.stop(); this = report("a year on hills and in valleys", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "low" in parts:
         s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("hang"); ok = ok and s.ask("hooks"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
         ok = s.start() and s.ask("keep"); rc = s.stop(); good &= report("after a restart", s, ok, rc)

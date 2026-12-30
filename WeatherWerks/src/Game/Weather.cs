@@ -24,13 +24,21 @@ namespace WeatherWerks
         internal SnowRecord Snow; readonly LandMap land; readonly Storms storms; public Storms Bolts => storms;
         /// <summary>What a storm does to things. On the server only.</summary>
         public readonly Force Force; public readonly Tornado Tornado;
+        /// <summary>What hills do to the wind.</summary>
+        public readonly Hills Hills;
+        /// <summary>
+        /// Whether a hill casts its shadow of calm. Atlas Core takes the wind for every wave of the server at one ship. As long as it does not ask for the wind over open water instead,
+        /// one ship in a sheltered harbour would calm the sea for everybody, so beside Atlas Core the shadow is off.
+        /// </summary>
+        public bool Shadows;
+        const string OpenKey = "weatherwerks.openwind";
         /// <summary>Milliseconds that the record of the snow has taken so far, on a thread of its own.</summary>
         public double Beside => Snow?.Beside ?? 0;
         /// <summary>The map of the land around has arrived, or there is none to wait for.</summary>
         public bool HasLand => land == null || land.Known > 0;
         /// <summary>Waits until the record of the snow is as far as it can get now.</summary>
         public void Settle() => Snow?.Settle();
-        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); }
+        public void Dispose() { Api.ObjectCache.Remove(OpenKey); Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
@@ -39,6 +47,7 @@ namespace WeatherWerks
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
             Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); Force = new Force(server, this); Tornado = new Tornado(server, this); }
             Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News);
+            Hills = new Hills(new Heights(api.World.BlockAccessor, land, Sea)); Shadows = !api.ModLoader.IsModEnabled("atlasphysics"); api.ObjectCache[OpenKey] = (System.Func<double, double, double[], bool>)OpenWind;
         }
 
         // ------------------------------------------------------------ what was worked out already
@@ -79,11 +88,29 @@ namespace WeatherWerks
         double Climate(ref Cell c) { if (double.IsNaN(c.Climate)) { if (Api.World.BlockAccessor.GetClimateAt(new BlockPos((int)(c.X << 4) + 8, Sea, (int)(c.Z << 4) + 8, 0), EnumGetClimateMode.WorldGenValues) is not { } map) return .5; c.Climate = map.Rainfall; } return c.Climate; }
 
         /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south.</summary>
-        public void Wind(double x, double y, double z, out double east, out double south, bool twister = true)
+        public void Wind(double x, double y, double z, out double east, out double south, bool twister = true) => Blow(x, y, z, twister, Shadows, out east, out south, out _);
+
+        /// <summary>
+        /// Near the ground the wind is slow. Height counts from the land around and not from the sea: a summit stands up in the strong wind, a valley floor lies in the weak one. Behind a hill it is calmer still.
+        /// Left is what the hills have left of it, 1 over open ground.
+        /// </summary>
+        void Blow(double x, double y, double z, bool twister, bool hills, out double east, out double south, out double left)
         {
-            double days = Now, above = Math.Max(0, y - Sea); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, .5, c.Ground).Shade; } else c.Shade = 0;
-            Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); double k = Sky.Gust(c.Mass, x, z, days, above) / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
-            east *= k; south *= k; if (twister && Twist(ref c) is { } w) { double e = 0, s = 0, up = 0; w.AddTo(x, z, days, y - Sea, ref e, ref s, ref up); east += e / Sky.GameWind; south += s / Sky.GameWind; }
+            double days = Now; var land = Hills.At(x, z); double above = Math.Max(0, y - Sea - land.Land); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, .5, c.Ground).Shade; } else c.Shade = 0;
+            Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); left = hills ? 1 - Hills.Takes * land.Hidden(y - Sea, east, south) : 1; double k = Sky.Gust(c.Mass, x, z, days, above) * left / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
+            east *= k; south *= k; if (twister && Twist(ref c) is { } w) { double e = 0, s = 0, up = 0; w.AddTo(x, z, days, above, ref e, ref s, ref up); double e0 = east / left + e / Sky.GameWind, s0 = south / left + s / Sky.GameWind; east += e / Sky.GameWind; south += s / Sky.GameWind; if (left < 1) left = Math.Min(1, Math.Sqrt((east * east + south * south) / Math.Max(1e-9, e0 * e0 + s0 * s0))); }
+        }
+
+        /// <summary>How hard it blows over open ground, at least two blocks above the land around, without what a hill or a tornado does to it.</summary>
+        public double Over(double x, double y, double z) { Blow(x, Math.Max(y, Sea + 2 + Hills.At(x, z).Land), z, false, false, out double e, out double s, out _); return Math.Sqrt(e * e + s * s); }
+
+        /// <summary>
+        /// For other mods, without a reference to this one: api.ObjectCache["weatherwerks.openwind"] is a System.Func&lt;double, double, double[], bool&gt; on the server and on the player's side.
+        /// x, z, and a list that gets the wind to the east and to the south in metres a second, as it is over open water there: without hills, tornadoes and gusts. That is what makes waves.
+        /// </summary>
+        public bool OpenWind(double x, double z, double[] into)
+        {
+            if (into == null || into.Length < 2) return false; double days = Now; ref Cell c = ref At(x, z, days); Sky.Wind(c.Mass, days, 1, 1, out into[0], out into[1]); return true;
         }
         /// <summary>The tornado that can be felt from this square, if there is one.</summary>
         Twister Twist(ref Cell c) { if (!c.Asked) { c.Asked = true; var one = found.Value; c.Twist = Sky.Twisters((c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, 160, one) > 0 ? one[0] : null; } return c.Twist; }
@@ -106,12 +133,18 @@ namespace WeatherWerks
         }
         // Every block near by, or a thin wall would fall between two looks. Further off it is woods and hills that count, and those are thick.
         static readonly int[] upwind = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 23, 26 };
-        /// <summary>How much of the wind gets to somebody or something here, 0 to 1: less under a roof, and less behind a wall, a wood or a hill, up to ten times as far away as it is high, and most of it up to four times, as behind a windbreak outdoors.</summary>
-        public double Shelter(double x, double y, double z)
+        /// <summary>
+        /// How much of the wind here gets to somebody or something, 0 to 1: less under a roof, and less behind a wall, a wood or a bank, up to ten times as far away as it is high, and most of it up to four times, as behind a windbreak outdoors.
+        /// A wall behind a hill does not count on top of it. What leaves less of the wind counts.
+        /// </summary>
+        public double Shelter(double x, double y, double z) { Blow(x, y + 1, z, true, Shadows, out double e, out double s, out double left); return Gets(x, y, z, e, s, left); }
+        /// <summary>The wind that something here gets, as the game counts it: behind hills and walls, without a tornado.</summary>
+        public double Felt(double x, double y, double z) { Blow(x, Math.Max(y + 1, Sea + 2), z, false, Shadows, out double e, out double s, out double left); return Math.Sqrt(e * e + s * s) * Gets(x, y, z, e, s, left); }
+        double Gets(double x, double y, double z, double e, double s, double left)
         {
-            var a = Api.World.BlockAccessor; double left = a.GetRainMapHeightAt((int)x, (int)z) > y + 1.2 ? .3 : 1, hide = 0; Wind(x, y + 1, z, out double e, out double s); double v = Math.Sqrt(e * e + s * s); if (v < .05) return left; e /= v; s /= v;
+            var a = Api.World.BlockAccessor; double roof = a.GetRainMapHeightAt((int)x, (int)z) > y + 1.2 ? .3 : 1, hide = 0, v = Math.Sqrt(e * e + s * s); if (v < .05) return roof; e /= v; s /= v;
             foreach (int far in upwind) { if (hide >= 1) break; double high = a.GetRainMapHeightAt((int)(x - e * far), (int)(z - s * far)) + 1 - y; if (high > .5) hide = Math.Max(hide, Sums.Clamp01((10 * high / far - 1) / 1.5)); }
-            return left * (1 - .8 * hide);
+            return roof * Math.Min(1, (1 - .8 * hide) / left);
         }
         public double Strength(double x, double y, double z, bool twister = true) { Wind(x, y, z, out double e, out double s, twister); return Math.Sqrt(e * e + s * s); }
     }

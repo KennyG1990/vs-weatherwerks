@@ -21,6 +21,7 @@ WeatherWerks throws out the game's random weather and puts air in its place. Air
 - **Deserts where deserts belong.** New land has its rain forests at the equator, its deserts at 27 degrees, and wet western coasts in the north. Not because of a dice. Because of the wind.
 - **Fog, dew point, thunderheads.** You hear a storm before it arrives, and lightning strikes where the storm stands.
 - **Storms with a reason, and with teeth.** Typhoons grow over warm seas and have a calm eye. Tornadoes hang from the worst thunderclouds and throw about whatever is not under a roof. Hail, blizzards, a drought that outlasts your cistern. All of them announce themselves to those who look up.
+- **Where you build matters.** Hilltops have the wind for a mill and get the worst of a storm. Valleys are calm.
 - **Shelter counts.** A storm takes crops, thatch, glass and the sails you forgot to furl. Behind a wall, a wood or a hill they stay. Cold wind takes your warmth by the same table your weather service uses.
 - **Seven instruments to build.** Barometer, barograph, thermometer, hygrometer, wind vane, windsock, rain gauge. They do not predict anything. You do.
 - **Your farm keeps its climate.** Over a year the temperature, the frost and the rain are what they always were. They just come for a reason.
