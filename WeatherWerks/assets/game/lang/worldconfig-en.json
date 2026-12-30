@@ -6,5 +6,9 @@
   "worldconfig-weatherwerksStorm-Nothing": "Nothing",
   "worldconfig-weatherwerksStorm-Plants": "Plants",
   "worldconfig-weatherwerksStorm-Light things": "Light things",
-  "worldconfig-weatherwerksStorm-Everything": "Everything"
+  "worldconfig-weatherwerksStorm-Everything": "Everything",
+  "worldattribute-weatherwerksSnow": "How deep snow gets",
+  "worldattribute-weatherwerksSnow-desc": "Thin: at most three eighths of a block, as in the game without this mod. Deep: up to seven eighths where it snows for long. A fast sled is stopped by the edge of deep snow.",
+  "worldconfig-weatherwerksSnow-Thin": "Thin",
+  "worldconfig-weatherwerksSnow-Deep": "Deep"
 }

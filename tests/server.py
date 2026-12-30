@@ -59,6 +59,8 @@ def main(parts):
         s = Server("cost", mods); ok = s.start() and s.ask("cost"); rc = s.stop(); this = report("what it costs", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "year" in parts:
         s = Server("year", mods, config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("year") and s.ask("snow"); rc = s.stop(); this = report("a year for the farmer", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "deep" in parts:
+        s = Server("deep", mods, config=dict(weatherwerksSnow="deep")); ok = s.start() and s.ask("deep"); rc = s.stop(); this = report("deep snow and its thaw", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "ships" in parts:          # Atlas Core and Horizons & Hulls as they are published, from run/test/with
         more = sorted((T / "with").glob("AtlasCore*.zip")) + sorted((T / "with").glob("HorizonsAndHulls*.zip")); assert len(more) == 2, "put the two published mods into run/test/with"
         s = Server("ships", [*mods, *more]); ok = s.start() and s.ask("ships") and s.ask("low"); rc = s.stop(); this = report("with Atlas Core and Horizons & Hulls", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
