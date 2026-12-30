@@ -2,6 +2,6 @@
   "playstyles": [],
   "worldConfigAttributes": [
     { "category": "worldgen", "code": "weatherwerksClimate", "dataType": "bool", "default": "true" },
-    { "category": "survivalchallenges", "code": "weatherwerksStorm", "dataType": "dropdown", "values": ["nothing", "plants", "light", "everything"], "names": ["Nothing", "Plants", "Light things", "Everything"], "default": "light" }
+    { "category": "survivalchallenges", "code": "weatherwerksStorm", "dataType": "dropdown", "values": ["nothing", "plants", "light", "everything"], "names": ["Nothing", "Plants", "Light things", "Everything"], "default": "everything" }
   ]
 }

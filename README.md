@@ -1,5 +1,7 @@
 <div align="center">
 
+![WeatherWerks: a calm morning on one side, a storm coming in from the sea on the other](docs/media/weatherwerks-banner.jpg)
+
 # WEATHERWERKS
 
 ### In every other game, it rains because a dice said so.<br>Here it rains because something is coming.
@@ -20,11 +22,18 @@ WeatherWerks throws out the game's random weather and puts air in its place. Air
 - **Coasts that breathe.** A breeze from the sea in the afternoon, from the land at night.
 - **Deserts where deserts belong.** New land has its rain forests at the equator, its deserts at 27 degrees, and wet western coasts in the north. Not because of a dice. Because of the wind.
 - **Fog, dew point, thunderheads.** You hear a storm before it arrives, and lightning strikes where the storm stands.
-- **Storms with a reason, and with teeth.** Typhoons grow over warm seas and have a calm eye. Tornadoes hang from the worst thunderclouds and throw about whatever is not under a roof. Hail, blizzards, a drought that outlasts your cistern. All of them announce themselves to those who look up.
+- **Tornadoes that look like tornadoes.** A cloud begins to turn, a funnel reaches down, dust whirls up to meet it. Thin ropes, cones and broad wedges, no two alike. They bend, they follow the ground, and one that meets your house stays there until the house is gone.
+- **Storms with a reason, and with teeth.** Typhoons grow over warm seas and have a calm eye. Waterspouts, hail, blizzards, a drought that outlasts your cistern. All of them announce themselves to those who look up.
 - **Shelter counts.** A storm takes crops, thatch, glass and the sails you forgot to furl. Behind a wall, a wood or a hill they stay. Cold wind takes your warmth by the same table your weather service uses.
 - **Seven instruments to build.** Barometer, barograph, thermometer, hygrometer, wind vane, windsock, rain gauge. They do not predict anything. You do.
 - **Your farm keeps its climate.** Over a year the temperature, the frost and the rain are what they always were. They just come for a reason.
-- **Your server gets faster.** With 20 places loaded far apart, fields and mills in all of them and our other mods running, the weather costs about 0.015 ms a tick, 0.04 in the worst storm. The game's own takes ten times as much, 0.15 to 0.2, on a fair day.
+- **Your server gets faster.** With 20 places loaded far apart, fields and mills in all of them and our other mods running, the weather costs about 0.01 ms a tick, 0.044 with a typhoon and a tornado at once. The game's own took 0.15 on the same day.
+
+| ![A tornado over the hills, dust at its foot, its top turning in the cloud](docs/media/tornado.jpg) | ![Blue sky in the eye of a typhoon, the wall of cloud all around](docs/media/typhoon-eye.jpg) |
+|---|---|
+| A tornado, 90 blocks away | In the eye of a typhoon |
+
+Both are taken in the running game, with a development version of the shader mod Sunbreak. Without it the game's own clouds stand in the same places.
 
 ---
 
@@ -97,8 +106,13 @@ On the southern half of the world north and south change places, and the low is 
 | 24 m/s | Crops in the open |
 | 34 m/s | Hay, thatch, cloth, the sails of a mill |
 | 48 m/s | Glass |
+| 50 m/s | Fences, signs, ladders and wooden roofs |
 
-What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A tornado also takes leaves and wild plants. In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
+What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A land claim of a player or of a town does not keep a storm off. A tornado also takes leaves and wild plants.
+
+**A tornado on your house stays there until the house is gone.** It takes the roof first and works its way down. It has 80 seconds for that in all, so of a castle or a whole village something is left. Boards, planks and mud brick fall to most of them, logs and rough stone only from about 70 m/s, what you have chiselled from 72, brick and polished stone from 76. So build in stone, reinforce what matters, and have a cellar. None of it comes into a closed room.
+
+In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
 
 **Too rough for you?** When you create or edit the world, set **What a storm tears down** to Nothing, Plants, Light things or Everything.
 
@@ -111,7 +125,7 @@ What stands in the lee, under a roof, is reinforced or belongs to a trader stays
 You can put WeatherWerks into a world that you already have.
 
 - **Weather, wind and clouds** change at once, everywhere.
-- **Land that exists stays as it is.** Its terrain and its climate do not change. A storm can take light things there like anywhere else, unless you [turn that off](#when-it-gets-rough) first.
+- **Land that exists stays as it is.** Its terrain and its climate do not change. A storm can take light things there like anywhere else, unless you [turn that off](#when-it-gets-rough) first. Your houses stay until you choose Everything.
 - **The new climates** with their deserts and rain forests are only in land that nobody has visited yet. Next to your old land they begin softly. To see them from the first step, start a new world.
 - Do you want the game's own climates in new land too? Turn off **Climate of new land by real causes** when you create or edit the world.
 - **You can take the mod out again.** The world goes on with the game's own weather. Take your instruments down first: one that still hangs somewhere turns into a block with a question mark, which you can break.
@@ -135,7 +149,7 @@ You can put WeatherWerks into a world that you already have.
 
 ## Download
 
-[**The newest release**](https://github.com/KennyG1990/vs-weatherwerks/releases). Everything here is a test version: play it, break it, tell us.
+[**Take the newest release here**](https://github.com/KennyG1990/vs-weatherwerks/releases), 0.1.0-rc.2 or later. **Do not use 0.1.0-rc.1:** it ends your game as soon as a tornado is in sight. Everything here is a test version: play it, break it, tell us.
 
 ---
 
@@ -144,6 +158,8 @@ You can put WeatherWerks into a world that you already have.
 - [Direction](docs/NORTH-STAR.md) · [How we work](PROJECT-ADAPTER.md) · [Checks](tests/README.md)
 - `python tools/build.py` builds the mod against an installed game. `python tests/run.py` runs the checks.
 - Other mods need nothing from us: ask the game for wind, rain, temperature as you always do, and you get this weather. The wind now has a north, a south and an up.
+- A storm takes crops and saplings, a tornado leaves as well, whichever mod they come from. Every other block of another mod stays.
+- A block of yours can say what it bears: `attributes: { weatherwerksHolds: 36 }` is the strongest gust in metres a second. With it a storm takes blocks that would stay, and spares crops that would go. 999 means that it always stays. About half of what goes is dropped as an item.
 
 </details>
 

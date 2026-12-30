@@ -16,7 +16,7 @@ Applies [Universal AI Task Workflow v4](https://github.com/KennyG1990/Dev/blob/m
 ## Authority
 
 - Commits and pushes to `main` and release candidates (GitHub pre-releases) are routine.
-- Public visibility, stable releases and uploads to the mod site need the owner's word.
+- Public visibility, stable releases and uploads to the mod site are never routine. Each one needs an explicit approval of its own.
 - The game installation and the player's own data folder are never changed. Decompiled game code is for reading only and is never committed. No code or numbers from other people's mods.
 
 ## Checks

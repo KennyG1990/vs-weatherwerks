@@ -16,7 +16,7 @@ namespace WeatherWerks
         // The size of the world and its latitude are known once the map generator is set up. That is before the first land is made, and again when somebody has the generator set up anew.
         public override void StartServerSide(ICoreServerAPI api)
         {
-            void Set() { Weather.Server?.Dispose(); Weather.Server = Calm(new Weather(api, api.ModLoader.GetModSystem<WeatherSystemServer>())); NewLand.Lay(api, Weather.Server.Sky); }
+            void Set() { Force.Settle(api.World.Config, api.WorldManager.SaveGame.IsNew); Weather.Server?.Dispose(); Weather.Server = Calm(new Weather(api, api.ModLoader.GetModSystem<WeatherSystemServer>())); NewLand.Lay(api, Weather.Server.Sky); }
             foreach (string kind in new[] { "standard", "superflat" }) { api.Event.InitWorldGenerator(Set, kind); api.Event.MapRegionGeneration(NewLand.Marked, kind); }
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, () => { if (Weather.Server == null) Set(); });
         }

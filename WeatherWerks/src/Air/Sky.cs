@@ -143,9 +143,11 @@ namespace WeatherWerks.Air
 
         const double Pitch = 460, CellLife = .15;
         /// <summary>Single clouds that rain by themselves, each with its place, its size and its hour or three. How many of them grow, and how high, follows from <see cref="Ready"/>. Gives rain (0 to 1.3) and thunder (0 to 1).</summary>
-        public double Showers(double ready, double x, double z, double t, out double thunder)
+        public double Showers(double ready, double x, double z, double t, out double thunder) => Showers(ready, x, z, t, out thunder, out _);
+        /// <summary>And how much of the sky the top of a thundercloud covers. That spreads further than its rain, so nobody sees a storm hang from an open sky.</summary>
+        public double Showers(double ready, double x, double z, double t, out double thunder, out double anvil)
         {
-            t += Shift; thunder = 0; if (ready < .06) return 0; double sum = 0; long row0 = (long)Math.Floor(z / Pitch);
+            t += Shift; thunder = anvil = 0; if (ready < .06) return 0; double sum = 0; long row0 = (long)Math.Floor(z / Pitch);
             for (long row = row0 - 1; row <= row0 + 1; row++)
             {
                 double drift = RowTravel(row) * t; long slot0 = (long)Math.Floor((x - drift) / Pitch);
@@ -154,7 +156,7 @@ namespace WeatherWerks.Air
                     ulong h = Dice(Globe.Seed, row, slot, 5, 5); double start = Next(ref h); long life = (long)Math.Floor(t / CellLife + start); double age = t / CellLife + start - life;
                     h = Dice(Globe.Seed, row, slot, life, 6); double power = Next(ref h), grown = Step(ready, 1.15 - 1.1 * power, 1.45 - 1.1 * power); if (grown <= 0) continue;
                     double dx = x - drift - (slot + .5 + (Next(ref h) - .5) * .7) * Pitch, dz = z - (row + .5 + (Next(ref h) - .5) * .7) * Pitch, size = 125 + 125 * Next(ref h), d = (dx * dx + dz * dz) / (size * size); if (d > 4) continue;
-                    double here = grown * Whirl.Strength(age) * Math.Exp(-1.1 * d); sum += here; thunder = Math.Max(thunder, here * Step(ready * (.6 + .4 * power), .55, 1.05));
+                    double whole = grown * Whirl.Strength(age), here = whole * Math.Exp(-1.1 * d), fierce = Step(ready * (.6 + .4 * power), .55, 1.05); sum += here; thunder = Math.Max(thunder, here * fierce); anvil = Math.Max(anvil, whole * fierce * (1 - Step(d, 3.2, 4)));
                 }
             }
             return Math.Min(1.3, sum * 1.25);
@@ -163,7 +165,7 @@ namespace WeatherWerks.Air
         // ------------------------------------------------------------ rain
 
         /// <summary>How much the large weather wants to rain here, without showers and before asking how dry the climate is.</summary>
-        public static double Large(in Mass m) => m.Lift + .2 * Math.Clamp((1012 - m.Pressure.V) / 14, -1.3, 1.3) - .35 * m.Sinking;
+        public static double Large(in Mass m) => m.Lift + .2 * Math.Clamp((1012 - m.Pressure.V) / 14, -1.3, 1.3) - .35 * m.Sinking - 1.6 * m.Eye;
 
         /// <summary>From here on it rains: high in a dry climate, low in a wet one. The table comes from <c>tests/Air calibrate</c> and makes the rain of a year what the game's own climate has.</summary>
         public static double Bar(double degrees, double climateRain)
@@ -179,7 +181,7 @@ namespace WeatherWerks.Air
         static double Slopes(in Mass m, in Ground g) => g.Climb * (.07 + .2 * Clamp01(m.Lift));
 
         /// <summary>How far the air is from raining: above zero it rains by that much, down to about half below zero there is low cloud.</summary>
-        public double Wet(in Mass m, double x, double z, double t, double climateRain, in Ground g, out double thunder) => Showers(Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), x, z, t, out thunder) + Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain);
+        public double Wet(in Mass m, double x, double z, double t, double climateRain, in Ground g, out double thunder) => (1 - m.Eye) * Showers(Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), x, z, t, out thunder) + Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain);
 
         /// <summary>Rain or snow as the game counts it, 0 to 1.</summary>
         public double Rain(double x, double z, double t, double climateRain, in Ground g) { var m = At(x, z, t); return Falls(Wet(m, x, z, t, climateRain, g, out _)); }

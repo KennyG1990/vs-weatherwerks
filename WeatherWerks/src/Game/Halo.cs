@@ -11,7 +11,8 @@ namespace WeatherWerks
     {
         const int Parts = 72; static readonly (double At, int R, int G, int B, double Seen)[] bands = { (20.6, 255, 235, 220, 0), (21.7, 255, 205, 175, .8), (22.6, 255, 246, 232, 1), (24.2, 226, 238, 255, .45), (28.5, 226, 238, 255, 0) };
         readonly ICoreClientAPI api; readonly MeshRef mesh; LoadedTexture white; readonly float[] matrix = Mat4f.Create();
-        public double RenderOrder => .36; public int RenderRange => 9999;
+        // After Sunbreak has drawn its sky a second time, behind the land.
+        public double RenderOrder => .39; public int RenderRange => 9999;
         /// <summary>How clear it stands around the sun and around the moon.</summary>
         public float Sun { get; private set; } public float Moon { get; private set; }
 
@@ -35,7 +36,7 @@ namespace WeatherWerks
             // As far out as the land is drawn, so that hills stand in front of it.
             float far = Math.Max(120, .92f * api.Settings.Int["viewDistance"]); var side = new Vec3f(to.Z, 0, -to.X); if (side.Length() < .01f) side.Set(1, 0, 0); side.Normalize(); var up = to.Cross(side);
             for (int i = 0; i < 3; i++) { matrix[i] = side[i] * far; matrix[4 + i] = up[i] * far; matrix[8 + i] = to[i] * far; matrix[12 + i] = 0; } matrix[15] = 1;
-            var r = api.Render; var me = api.World.Player.Entity.Pos.AsBlockPos; var prog = r.PreparedStandardShader(me.X, me.Y, me.Z); prog.Tex2D = white.TextureId; prog.RgbaLightIn = new Vec4f(1, 1, 1, 1); prog.RgbaAmbientIn = new Vec3f(1, 1, 1); prog.RgbaTint = new Vec4f(1, 1, 1, seen); prog.FogDensityIn = 0; prog.FogMinIn = 0; prog.NormalShaded = 0; prog.ExtraGlow = 0; prog.AlphaTest = 0; prog.DontWarpVertices = 1; prog.ViewMatrix = r.CameraMatrixOriginf; prog.ProjectionMatrix = r.CurrentProjectionMatrix; prog.ModelMatrix = matrix;
+            var r = api.Render; var me = api.World.Player.Entity.Pos.AsBlockPos; var prog = r.PreparedStandardShader(me.X, me.Y, me.Z); prog.Tex2D = white.TextureId; prog.RgbaLightIn = new Vec4f(1, 1, 1, 1); prog.RgbaAmbientIn = new Vec3f(1, 1, 1); prog.RgbaTint = new Vec4f(1, 1, 1, seen); prog.FogDensityIn = 0; prog.FogMinIn = 0; prog.NormalShaded = 0; prog.ExtraGlow = 0; prog.AlphaTest = 0; prog.DontWarpVertices = 1; prog.ViewMatrix = r.CameraMatrixOriginf; prog.ProjectionMatrix = r.CurrentProjectionMatrix; prog.ModelMatrix = matrix; prog.Uniform("viewDistance", 9999f);          // or the far part fades away with the land; the game sets it anew each time
             r.GlDisableCullFace(); r.GlToggleBlend(true); r.GLDepthMask(false); r.RenderMesh(mesh); r.GLDepthMask(true); prog.RgbaTint = ColorUtil.WhiteArgbVec; prog.AlphaTest = .05f; prog.Stop(); r.GlEnableCullFace();
         }
     }
