@@ -34,6 +34,9 @@ namespace WeatherWerks
         public void Dispose() { if (listener != 0) api.Event.UnregisterGameTickListener(listener); Stop(); }
         void Stop() { near = null; if (offered) api.ObjectCache.Remove(Ours); offered = false; }
 
+        /// <summary>Whether any creature makes weather now, anywhere.</summary>
+        public bool Any => near != null;
+
         void Ask(float dt)
         {
             if (failed) return; if (!api.ObjectCache.TryGetValue(Theirs, out object o) || o is not Func<int, double, double, double, double, double[], int> sources) { Stop(); return; }
