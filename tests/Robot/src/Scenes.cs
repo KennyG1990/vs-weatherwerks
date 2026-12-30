@@ -13,6 +13,12 @@ public sealed partial class Robot
         World.SetBlock(Block("weatherwerks:barograph-north"), new BlockPos(x, y, z - 2, 0)); World.SetBlock(Block("weatherwerks:raingauge"), new BlockPos(x + 2, y, z - 3, 0));
         World.SetBlock(Block("weatherwerks:windvane"), new BlockPos(x - 3, y, z - 3, 0)); World.SetBlock(Block("weatherwerks:windsock"), new BlockPos(x + 3, y, z - 3, 0)); Say("on show");
     }
+    /// <summary>Forward to when a thundercloud stands over the player, within two days: cell, or cell 1 for hail.</summary>
+    void Cell(string[] a)
+    {
+        var w = Weather.Server; var p = sapi.World.AllOnlinePlayers[0].Entity.Pos; double rain = World.GetClimateAt(p.AsBlockPos, EnumGetClimateMode.WorldGenValues).Rainfall, best = 0, when = w.Now; for (double t = w.Now + .01; t < w.Now + 2; t += .003) { var c = w.Cover(p.X, p.Z, t, rain); double it = a.Length > 0 ? c.Hail : c.Thunder; if (it > best) { best = it; when = t; } }
+        w.Sky.Only?.ToList().ForEach(q => q.Born += when - w.Now); sapi.World.Calendar.Add((float)((when - w.Now) * sapi.World.Calendar.HoursPerDay)); w.Forget(); Say($"CELL {(a.Length > 0 ? "hail" : "thunder")} {N(best, "0.00")} at hour {N(sapi.World.Calendar.HourOfDay)}");
+    }
     /// <summary>Takes trees and bushes out of the view to the west.</summary>
     void Bare(string[] _)
     {
