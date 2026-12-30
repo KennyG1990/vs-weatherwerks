@@ -93,7 +93,8 @@ namespace WeatherWerks
         public void Light(WeatherDataReaderPreLoad reader)
         {
             if (reader != ((WeatherSystemClient)weather.Game).WeatherDataAtPlayer) return; var d = reader.BlendedWeatherData; var a = d.Ambient; float grey = (float)Clamp01(Math.Max(.55 * deck + .45 * rain, .9 * tower)), damp = (float)Sky.Humidity(15, gap);
-            a.SceneBrightness.Set(1 - .33f * grey, 1); a.FogBrightness.Set(1 - .42f * grey, 1); a.CloudBrightness.Set(1, 1); a.CloudDensity.Set((float)deck, 1);
+            a.SceneBrightness.Set(1 - .33f * grey, 1); a.FogBrightness.Set(1 - .42f * grey * (1 - .65f * (float)white), 1);          // drifting snow is bright
+            a.CloudBrightness.Set(1, 1); a.CloudDensity.Set((float)deck, 1);
             a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FogDensity.Value += (float)(.045 * inCloud + .004 * mist + .06 * white); a.FlatFogDensity.Set(-.16f * (float)mist, 1); a.FlatFogYPos.Set((float)(floor + 7), 1);
             d.nearLightningRate = d.distantLightningRate = 0; d.lightningMinTemp = 5; d.snowThresholdTemp = 1.5f; d.BlendedPrecType = d.nowPrecType = hail > .3 ? EnumPrecipitationType.Hail : EnumPrecipitationType.Auto; d.curWindSpeed.X = strength;
         }
