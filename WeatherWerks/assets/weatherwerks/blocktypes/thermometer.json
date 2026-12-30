@@ -1,0 +1,196 @@
+{
+ "code": "thermometer",
+ "class": "WeatherWerksInstrument",
+ "entityClass": "WeatherWerksInstrument",
+ "attributes": {
+  "instrument": "thermometer",
+  "handbook": {
+   "groupBy": [
+    "thermometer-*"
+   ]
+  },
+  "reinforcable": true
+ },
+ "textures": {
+  "wood": {
+   "base": "game:block/wood/planks/oak1"
+  },
+  "metal": {
+   "base": "game:block/metal/plate/copper"
+  },
+  "face": {
+   "base": "game:block/creature/bone"
+  },
+  "dark": {
+   "base": "game:block/black"
+  },
+  "red": {
+   "base": "game:block/cloth/linen/red"
+  },
+  "glass": {
+   "base": "game:block/glass/quartz"
+  }
+ },
+ "blockmaterial": "Wood",
+ "replaceable": 900,
+ "resistance": 1,
+ "maxstacksize": 8,
+ "lightAbsorption": 0,
+ "sidesolid": {
+  "all": false
+ },
+ "sideopaque": {
+  "all": false
+ },
+ "sideao": {
+  "all": false
+ },
+ "drawtype": "json",
+ "sounds": {
+  "hit": "game:block/planks",
+  "break": "game:block/planks",
+  "place": "game:block/planks",
+  "walk": "game:walk/wood"
+ },
+ "guiTransform": {
+  "rotation": {
+   "x": 0,
+   "y": 0,
+   "z": 180
+  },
+  "origin": {
+   "x": 0.5,
+   "y": 0.5,
+   "z": 0.2
+  },
+  "scale": 1.7
+ },
+ "tpHandTransform": {
+  "translation": {
+   "x": -0.9,
+   "y": -0.6,
+   "z": -0.6
+  },
+  "rotation": {
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "scale": 0.5
+ },
+ "groundTransform": {
+  "translation": {
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "rotation": {
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "origin": {
+   "x": 0.5,
+   "y": 0,
+   "z": 0.5
+  },
+  "scale": 2.6
+ },
+ "behaviors": [
+  {
+   "name": "HorizontalAttachable",
+   "properties": {
+    "handleDrops": true
+   }
+  },
+  {
+   "name": "Lockable"
+  }
+ ],
+ "variantgroups": [
+  {
+   "loadFromProperties": "game:abstract/horizontalorientation"
+  }
+ ],
+ "shapeByType": {
+  "*-north": {
+   "base": "block/thermometer",
+   "rotateY": 0
+  },
+  "*-east": {
+   "base": "block/thermometer",
+   "rotateY": 270
+  },
+  "*-south": {
+   "base": "block/thermometer",
+   "rotateY": 180
+  },
+  "*-west": {
+   "base": "block/thermometer",
+   "rotateY": 90
+  }
+ },
+ "selectionBoxesByType": {
+  "*-north": [
+   {
+    "x1": 0.35,
+    "y1": 0.0875,
+    "z1": 0,
+    "x2": 0.65,
+    "y2": 0.9125,
+    "z2": 0.1625,
+    "rotateY": 0
+   }
+  ],
+  "*-east": [
+   {
+    "x1": 0.35,
+    "y1": 0.0875,
+    "z1": 0,
+    "x2": 0.65,
+    "y2": 0.9125,
+    "z2": 0.1625,
+    "rotateY": 270
+   }
+  ],
+  "*-south": [
+   {
+    "x1": 0.35,
+    "y1": 0.0875,
+    "z1": 0,
+    "x2": 0.65,
+    "y2": 0.9125,
+    "z2": 0.1625,
+    "rotateY": 180
+   }
+  ],
+  "*-west": [
+   {
+    "x1": 0.35,
+    "y1": 0.0875,
+    "z1": 0,
+    "x2": 0.65,
+    "y2": 0.9125,
+    "z2": 0.1625,
+    "rotateY": 90
+   }
+  ]
+ },
+ "collisionBoxes": null,
+ "creativeinventory": {
+  "general": [
+   "*-north"
+  ],
+  "decorative": [
+   "*-north"
+  ],
+  "weatherwerks": [
+   "*-north"
+  ]
+ },
+ "drops": [
+  {
+   "code": "thermometer-north"
+  }
+ ]
+}

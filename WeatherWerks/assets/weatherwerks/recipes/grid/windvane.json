@@ -1,0 +1,28 @@
+{
+ "ingredientPattern": "M,S",
+ "width": 1,
+ "height": 2,
+ "ingredients": {
+  "M": {
+   "type": "item",
+   "code": "game:metalplate-*",
+   "quantity": 1,
+   "allowedVariants": [
+    "copper",
+    "brass",
+    "tinbronze",
+    "bismuthbronze",
+    "blackbronze"
+   ]
+  },
+  "S": {
+   "type": "item",
+   "code": "game:stick",
+   "quantity": 2
+  }
+ },
+ "output": {
+  "type": "block",
+  "code": "windvane"
+ }
+}

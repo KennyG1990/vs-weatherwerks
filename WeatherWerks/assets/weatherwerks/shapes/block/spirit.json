@@ -1,0 +1,79 @@
+{
+ "editor": {
+  "allAngles": true
+ },
+ "textureWidth": 16,
+ "textureHeight": 16,
+ "textures": {},
+ "elements": [
+  {
+   "name": "spirit",
+   "from": [
+    7.8,
+    3.6,
+    1.15
+   ],
+   "to": [
+    8.2,
+    4.6,
+    1.55
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.4,
+      1.0
+     ]
+    },
+    "south": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.4,
+      1.0
+     ]
+    },
+    "east": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.4,
+      1.0
+     ]
+    },
+    "west": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.4,
+      1.0
+     ]
+    },
+    "up": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.4,
+      0.4
+     ]
+    },
+    "down": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.4,
+      0.4
+     ]
+    }
+   }
+  }
+ ]
+}

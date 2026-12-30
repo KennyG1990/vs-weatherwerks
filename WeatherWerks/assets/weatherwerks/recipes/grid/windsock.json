@@ -1,0 +1,21 @@
+{
+ "ingredientPattern": "LS,_S",
+ "width": 2,
+ "height": 2,
+ "ingredients": {
+  "L": {
+   "type": "item",
+   "code": "game:cloth-*",
+   "quantity": 2
+  },
+  "S": {
+   "type": "item",
+   "code": "game:stick",
+   "quantity": 2
+  }
+ },
+ "output": {
+  "type": "block",
+  "code": "windsock"
+ }
+}

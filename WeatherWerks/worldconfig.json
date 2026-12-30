@@ -1,0 +1,6 @@
+{
+  "playstyles": [],
+  "worldConfigAttributes": [
+    { "category": "worldgen", "code": "weatherwerksClimate", "dataType": "bool", "default": "true" }
+  ]
+}

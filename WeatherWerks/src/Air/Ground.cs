@@ -36,16 +36,21 @@ namespace WeatherWerks.Air
             const double near = 80; Land.At(x + near, z, out double e, out double we); Land.At(x - near, z, out double w, out double ww); Land.At(x, z + near, out double s, out double ws); Land.At(x, z - near, out double n, out double wn);
             g.RiseX = (Math.Max(0, e) - Math.Max(0, w)) / (2 * near); g.RiseZ = (Math.Max(0, s) - Math.Max(0, n)) / (2 * near);
             Coast(ref g, x, z, we, ww, ws, wn);
-            Wind(m, t, 40, 0, out double u, out double v); double speed = Math.Sqrt(u * u + v * v); if (speed < .5) return g; u /= speed; v /= speed;
+            Wind(m, t, 40, 0, out double u, out double v); double speed = Math.Sqrt(u * u + v * v); if (speed >= .5) Upwind(ref g, x, z, u / speed, v / speed, speed, 1); return g;
+        }
+
+        /// <summary>Follows the wind back to where it comes from: what it had to climb, what it crossed. The reach stretches the look for the climate of a year.</summary>
+        void Upwind(ref Ground g, double x, double z, double u, double v, double speed, double reach)
+        {
             double here = Math.Max(0, g.Top), barrier = 0, sea = .5 * g.Water, all = .5; Land.At(x + u * 96, z + v * 96, out double ahead, out _); double behind = here;
             for (int i = 0; i < Back.Length; i++)
             {
-                double far = Back[i]; Land.At(x - u * far, z - v * far, out double top, out double water); top = Math.Max(0, top); if (i == 0) behind = top;
-                double k = Math.Exp(-far / 1200); barrier = Math.Max(barrier, (top - here - 12) * k); sea += water * k; all += k;
+                double far = i == 0 ? Back[0] : Back[i] * reach; Land.At(x - u * far, z - v * far, out double top, out double water); top = Math.Max(0, top); if (i == 0) behind = top;
+                double k = Math.Exp(-far / (1200 * reach)); barrier = Math.Max(barrier, (top - here - 12) * k); sea += water * k; all += k;
             }
             // Metres a second upwards for the large weather, where a block across is eight times as long as one up.
             double up = speed * (Math.Max(0, ahead) - behind) / 288 / 8; g.Sea = sea / all; g.Lee = Clamp01(barrier / 45) * Step(speed, 2, 8);
-            g.Climb = up > 0 ? Math.Min(1, up / .3) * (1 - .8 * g.Lee) : 0; g.Climb -= Math.Max(Math.Min(1, -up / .3), .85 * g.Lee) * (up > 0 ? g.Lee : 1); return g;
+            g.Climb = up > 0 ? Math.Min(1, up / .3) * (1 - .8 * g.Lee) : 0; g.Climb -= Math.Max(Math.Min(1, -up / .3), .85 * g.Lee) * (up > 0 ? g.Lee : 1);
         }
 
         /// <summary>Air that lost its rain on the far side of a range comes down warmer than it went up.</summary>

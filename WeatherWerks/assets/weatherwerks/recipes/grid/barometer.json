@@ -1,0 +1,33 @@
+{
+ "ingredientPattern": "G,M,W",
+ "width": 1,
+ "height": 3,
+ "ingredients": {
+  "G": {
+   "type": "block",
+   "code": "game:glass-*",
+   "quantity": 1
+  },
+  "M": {
+   "type": "item",
+   "code": "game:metalplate-*",
+   "quantity": 1,
+   "allowedVariants": [
+    "copper",
+    "brass",
+    "tinbronze",
+    "bismuthbronze",
+    "blackbronze"
+   ]
+  },
+  "W": {
+   "type": "item",
+   "code": "game:plank-*",
+   "quantity": 2
+  }
+ },
+ "output": {
+  "type": "block",
+  "code": "barometer-north"
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "ingredientPattern": "G,C,W",
+ "width": 1,
+ "height": 3,
+ "ingredients": {
+  "G": {
+   "type": "block",
+   "code": "game:glass-*",
+   "quantity": 1
+  },
+  "C": {
+   "type": "item",
+   "code": "game:metalbit-*",
+   "quantity": 2,
+   "allowedVariants": [
+    "copper",
+    "brass",
+    "tinbronze",
+    "bismuthbronze",
+    "blackbronze"
+   ]
+  },
+  "W": {
+   "type": "item",
+   "code": "game:plank-*",
+   "quantity": 1
+  }
+ },
+ "output": {
+  "type": "block",
+  "code": "thermometer-north"
+ }
+}

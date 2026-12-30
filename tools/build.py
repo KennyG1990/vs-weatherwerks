@@ -19,7 +19,7 @@ def pack(to, dll, root, more=()):
     to.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(dll, dll.name)
-        for f in ("modinfo.json", "modicon.png"):
+        for f in ("modinfo.json", "modicon.png", "worldconfig.json"):
             if (root / f).exists(): z.write(root / f, f)
         for f in more: z.write(f, f.name + ".txt" if f.name == "LICENSE" else f.name)
         for f in sorted((root / "assets").rglob("*")):

@@ -75,6 +75,9 @@ namespace WeatherWerks
             east *= k; south *= k;
         }
 
+        /// <summary>Relative humidity, 0 to 1, for air of this temperature.</summary>
+        public double Humidity(double x, double z, double days, double celsius) { ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w); return Sky.Humidity(celsius, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground)); }
+
         /// <summary>And upwards, over sunny ground, slopes and under thunderclouds. The land below is what the game has there now.</summary>
         public double Up(double x, double y, double z)
         {
