@@ -44,5 +44,8 @@ def main(parts):
         ok = s.start() and s.ask("keep"); rc = s.stop(); good &= report("after a restart", s, ok, rc)
         o = Server("seed", mods, seed="72"); shutil.copyfile(s.data / "kept.txt", o.data / "kept.txt"); ok = o.start() and o.ask("keep"); rc = o.stop(); good &= report("another seed", o, ok, rc)
         if good: [shutil.rmtree(x.data, ignore_errors=True) for x in (s, o)]
+    if "land" in parts:
+        s = Server("land", mods, kind="standard", config=dict(landcover="0.7", oceanscale="2", upheavelCommonness="0.4")); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s", flush=True); ok = ok and s.ask("land", secs=240); rc = s.stop(); this = report("the map of the land", s, ok, rc); good &= this
+        if this: shutil.rmtree(s.data, ignore_errors=True)
     return 0 if good else 1
 if __name__ == "__main__": sys.exit(main(sys.argv[1:] or ["low"]))

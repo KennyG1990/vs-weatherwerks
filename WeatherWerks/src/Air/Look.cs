@@ -23,7 +23,7 @@ namespace WeatherWerks.Air
     {
         public Cover Clouds(in Mass m, double x, double z, double t, double climateRain, in Ground g)
         {
-            double ready = Ready(m, t, climateRain, g.Water) * (1 + .5 * g.Climb), large = Large(m) + g.Climb * (.25 + .45 * Clamp01(m.Lift)) - Bar(m.Degrees.V, climateRain), tower = Showers(ready, x, z, t, out double thunder);
+            double ready = Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), large = Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain), tower = Showers(ready, x, z, t, out double thunder);
             var c = new Cover { Wet = large + tower, Thunder = thunder, Tower = Clamp01(tower), Veil = Clamp01(m.Veil) }; c.Rain = Falls(c.Wet);
             c.Deck = Math.Max(Step(large, -.2 + .12 * climateRain, -.02), .85 * Clamp01(m.Sheet));
             double day = Step(Globe.Warmth(Globe.Hour(t)), .2, .8), damp = Step(climateRain, .08, .7); c.Heaps = Clamp01((.12 + .55 * Clamp01(ready) + .35 * Math.Min(1, m.Polar)) * (.35 + .65 * Math.Max(day, g.Water)) * (.25 + .75 * damp) * (1 - .8 * m.Sinking));

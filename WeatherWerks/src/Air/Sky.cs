@@ -3,19 +3,6 @@ using static WeatherWerks.Air.Sums;
 
 namespace WeatherWerks.Air
 {
-    /// <summary>What the land does to the air over it. Without a map of the land everything is flat and dry land.</summary>
-    public struct Ground
-    {
-        /// <summary>Blocks above the sea, of the land around, smoothed.</summary>
-        public double Height;
-        /// <summary>0 on land, 1 on open water.</summary>
-        public double Water;
-        /// <summary>How much air is being pushed up a slope (above zero) or sinks behind a range (below), -1 to 1.</summary>
-        public double Climb;
-        /// <summary>Which way the land lies from a coast, and how near the coast is: length 1 on the beach, 0 far off.</summary>
-        public double InlandX, InlandZ;
-    }
-
     /// <summary>
     /// The weather of the whole world for any place and any day, past or coming. Nothing is kept and nothing is moved on: the same seed, day and place always give the same weather, so server and players agree without a word,
     /// and land that nobody has been to for a month gets the snow it should have.
@@ -181,12 +168,11 @@ namespace WeatherWerks.Air
         public static double YearlyRain(double climateRain) { double c = Math.Clamp(climateRain, 0, 1) * 10; int i = Math.Min(9, (int)c); return Mix(gameRain[i], gameRain[i + 1], c - i); }
         static readonly double[] gameRain = { .0123, .0123, .0215, .0359, .0576, .0882, .1283, .1766, .2333, .2980, .3683 };
 
+        /// <summary>What a slope adds to the rain of the large weather, and a lee takes away. More where the air is rising already.</summary>
+        static double Slopes(in Mass m, in Ground g) => g.Climb * (.07 + .2 * Clamp01(m.Lift));
+
         /// <summary>How far the air is from raining: above zero it rains by that much, down to about half below zero there is low cloud.</summary>
-        public double Wet(in Mass m, double x, double z, double t, double climateRain, in Ground g, out double thunder)
-        {
-            double ready = Ready(m, t, climateRain, g.Water) * (1 + .5 * g.Climb), large = Large(m);
-            return large + Showers(ready, x, z, t, out thunder) + g.Climb * (.25 + .45 * Clamp01(m.Lift)) - Bar(m.Degrees.V, climateRain);
-        }
+        public double Wet(in Mass m, double x, double z, double t, double climateRain, in Ground g, out double thunder) => Showers(Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), x, z, t, out thunder) + Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain);
 
         /// <summary>Rain or snow as the game counts it, 0 to 1.</summary>
         public double Rain(double x, double z, double t, double climateRain, in Ground g) { var m = At(x, z, t); return Falls(Wet(m, x, z, t, climateRain, g, out _)); }

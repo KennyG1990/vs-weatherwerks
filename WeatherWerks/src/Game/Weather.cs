@@ -13,7 +13,7 @@ namespace WeatherWerks
     /// The air model tied to one world: one for the server, one for the client, which are both in the same process when somebody plays alone. It remembers what it worked out for a place of 16 blocks and a minute of the game,
     /// so that the game can ask as often as it likes.
     /// </summary>
-    public sealed class Weather
+    public sealed class Weather : IDisposable
     {
         public static Weather Server, Client;
         public static Weather Of(ICoreAPI api) => api == null ? null : api.Side == EnumAppSide.Client ? Client : Server;
@@ -21,7 +21,8 @@ namespace WeatherWerks
         public readonly ICoreAPI Api; public readonly WeatherSystemBase Game; public readonly Sky Sky; public readonly int Sea; readonly IGameCalendar calendar;
         public double Now => calendar.TotalDays;
         /// <summary>On the server only.</summary>
-        internal SnowRecord Snow;
+        internal SnowRecord Snow; readonly LandMap land;
+        public void Dispose() => land?.Dispose();
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
@@ -29,11 +30,12 @@ namespace WeatherWerks
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
             Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) Snow = new SnowRecord(server, (WeatherSystemServer)game);
+            Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, Forget);
         }
 
         // ------------------------------------------------------------ what was worked out already
 
-        struct Cell { public long X, Z, T; public int Age; public Mass Mass; public Cover Cover; public double For; }
+        struct Cell { public long X, Z, T; public int Age; public Mass Mass; public Ground Ground; public Cover Cover; public double For, Climate, Shade; }
         const int Cells = 512; readonly ThreadLocal<Cell[]> cells = new(() => new Cell[Cells]); int age = 1;
         /// <summary>After somebody changed the weather itself: a trial, or a command.</summary>
         public void Forget() => Interlocked.Increment(ref age);
@@ -42,7 +44,7 @@ namespace WeatherWerks
         {
             long cx = (long)Math.Floor(x) >> 4, cz = (long)Math.Floor(z) >> 4, ct = (long)Math.Floor(days * 1440);
             ref Cell c = ref cells.Value[(int)((ulong)(cx * 73856093 ^ cz * 19349663 ^ ct * 83492791) % Cells)];
-            if (c.Age != age || c.X != cx || c.Z != cz || c.T != ct) { if (Sky.Shift != Game.RainCloudDaysOffset) { Sky.Shift = Game.RainCloudDaysOffset; Forget(); } c.X = cx; c.Z = cz; c.T = ct; c.Age = age; c.For = double.NaN; c.Mass = Sky.At((cx << 4) + 8, (cz << 4) + 8, (ct + .5) / 1440); }
+            if (c.Age != age || c.X != cx || c.Z != cz || c.T != ct) { if (Sky.Shift != Game.RainCloudDaysOffset) { Sky.Shift = Game.RainCloudDaysOffset; Forget(); } c.X = cx; c.Z = cz; c.T = ct; c.Age = age; c.For = c.Climate = c.Shade = double.NaN; c.Mass = Sky.At((cx << 4) + 8, (cz << 4) + 8, (ct + .5) / 1440); c.Ground = Sky.Under(c.Mass, (cx << 4) + 8, (cz << 4) + 8, (ct + .5) / 1440); }
             return ref c;
         }
 
@@ -53,20 +55,31 @@ namespace WeatherWerks
         public ref readonly Cover Cover(double x, double z, double days, double climateRain)
         {
             ref Cell c = ref At(x, z, days);
-            if (!(Math.Abs(c.For - climateRain) < .004)) { c.For = climateRain; c.Cover = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, climateRain, Land(x, z)); }
+            if (!(Math.Abs(c.For - climateRain) < .004)) { c.For = climateRain; c.Cover = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, climateRain, c.Ground); }
             return ref c.Cover;
         }
 
-        public Ground Land(double x, double z) => default;
+        /// <summary>The land under the air and upwind of it.</summary>
+        public ref readonly Ground Ground(double x, double z, double days) => ref At(x, z, days).Ground;
 
         // ------------------------------------------------------------ wind
+
+        /// <summary>The rain in the climate here, from the map of the world.</summary>
+        double Climate(ref Cell c) { if (double.IsNaN(c.Climate)) c.Climate = Api.World.BlockAccessor.GetClimateAt(new BlockPos((int)(c.X << 4) + 8, Sea, (int)(c.Z << 4) + 8, 0), EnumGetClimateMode.WorldGenValues)?.Rainfall ?? .5; return c.Climate; }
 
         /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south.</summary>
         public void Wind(double x, double y, double z, out double east, out double south)
         {
-            double days = Now, above = Math.Max(0, y - Sea); ref readonly var m = ref Mass(x, z, days); Sky.Wind(m, days, above, Land(x, z).Water, out east, out south);
-            double k = Sky.Gust(m, x, z, days, above) / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
+            double days = Now, above = Math.Max(0, y - Sea); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, x, z, days, .5, c.Ground).Shade; } else c.Shade = 0;
+            Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); double k = Sky.Gust(c.Mass, x, z, days, above) / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
             east *= k; south *= k;
+        }
+
+        /// <summary>And upwards, over sunny ground, slopes and under thunderclouds. The land below is what the game has there now.</summary>
+        public double Up(double x, double y, double z)
+        {
+            double days = Now, above = y - Math.Max(Sea, Api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)); if (above <= 0) return 0; ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w);
+            return Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above) / Sky.GameWind;
         }
         public double Strength(double x, double y, double z) { Wind(x, y, z, out double e, out double s); return Math.Sqrt(e * e + s * s); }
     }

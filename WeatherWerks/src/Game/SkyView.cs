@@ -36,7 +36,7 @@ namespace WeatherWerks
         {
             var p = api.World.Player?.Entity?.Pos; if (p == null) return; double days = weather.Now, w = RainOf(p.X, p.Z), k = Math.Min(1, dt / 3);
             ref readonly var m = ref weather.Mass(p.X, p.Z, days); var c = weather.Cover(p.X, p.Z, days, w);
-            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade);
+            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
             // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
             double low = Math.Max(12, Sky.Base(gap)), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
             if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
@@ -111,7 +111,7 @@ namespace WeatherWerks
             for (int k = all ? n : some; k > 0; k--)
             {
                 int i = turn.At = (turn.At + 1) % n; t.At(i, out int gx, out int gz); double x = (centre.X + gx + .5) * size, z = (centre.Z + gz + .5) * size, w = RainOf(x, z);
-                var m = Sky.At(x, z, days); var c = Sky.Clouds(m, x, z, days, w, weather.Land(x, z)); t.Aim(i, Sky.Look(c, centre.X + gx - windX, centre.Z + gz - windZ));
+                var m = Sky.At(x, z, days); var c = Sky.Clouds(m, x, z, days, w, Sky.Under(m, x, z, days)); t.Aim(i, Sky.Look(c, centre.X + gx - windX, centre.Z + gz - windZ));
             }
             for (int i = 0; i < n; i++) t.Step(i, all ? 32767 : 110);          // from nothing to a full cloud in twelve seconds
         }

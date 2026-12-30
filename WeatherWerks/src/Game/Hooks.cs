@@ -7,6 +7,7 @@ using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
 using Vintagestory.GameContent.Mechanics;
+using Vintagestory.ServerMods;
 using WeatherWerks.Air;
 
 namespace WeatherWerks
@@ -20,7 +21,7 @@ namespace WeatherWerks
         public static void In(bool clientSide)
         {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
-            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill));
+            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(OneAtATime));
             if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy)); }
         }
         public static void Out() { if (--users > 0) return; harmony?.UnpatchAll(Id); harmony = null; client = false; }
@@ -31,7 +32,7 @@ namespace WeatherWerks
             static bool Prefix(WeatherSystemBase __instance, Vec3d pos, ref Vec3d windSpeed)
             {
                 var w = Weather.Of(__instance.api); if (w == null) return true;
-                w.Wind(pos.X, pos.Y, pos.Z, out double e, out double s); windSpeed.X = e; windSpeed.Z = s; return false;
+                w.Wind(pos.X, pos.Y, pos.Z, out double e, out double s); windSpeed.X = e; windSpeed.Y = w.Up(pos.X, pos.Y, pos.Z); windSpeed.Z = s; return false;
             }
         }
 
@@ -60,12 +61,17 @@ namespace WeatherWerks
             static void Postfix(ModTemperature __instance, ref ClimateCondition climate, BlockPos pos, EnumGetClimateMode mode, double totalDays, float __state)
             {
                 if (mode == EnumGetClimateMode.WorldGenValues || climate == null) return; var w = Weather.Of(api(__instance)); if (w == null) return;
-                double shade = w.Cover(pos.X, pos.Z, totalDays, __state).Shade; climate.Temperature += (float)(w.Mass(pos.X, pos.Z, totalDays).Warmth.V - (Globe.Warmth(totalDays % 1 * 24) - .5) * (Sky.Swing(__state, 0) - Sky.Swing(__state, shade)));
+                double shade = w.Cover(pos.X, pos.Z, totalDays, __state).Shade; var g = w.Ground(pos.X, pos.Z, totalDays);
+                climate.Temperature += (float)(w.Mass(pos.X, pos.Z, totalDays).Warmth.V + Sky.Foehn(g) - (Globe.Warmth(totalDays % 1 * 24) - .5) * (Sky.Swing(__state, 0) - Sky.Swing(__state, shade) * (1 - .6 * g.Water)));
             }
         }
 
         /// <summary>Five times a second the game goes through every region that is loaded and rolls its weather. Only the record of the snow is left of that.</summary>
         [HarmonyPatch(typeof(WeatherSystemServer), "OnServerGameTick")] static class Regions { static bool Prefix() { if (Weather.Server?.Snow == null) return true; Weather.Server.Snow.Tick(); return false; } }
+
+        /// <summary>The map generator writes its odds for the landforms into a list that all of its layers share. The coarse map asks the same question from another thread, so they take turns.</summary>
+        [HarmonyPatch(typeof(NoiseLandforms), nameof(NoiseLandforms.GetParentLandformIndexAt))] static class OneAtATime
+        { static readonly object turn = new(); static void Prefix(out bool __state) { __state = false; System.Threading.Monitor.Enter(turn, ref __state); } static void Finalizer(bool __state) { if (__state) System.Threading.Monitor.Exit(turn); } }
 
         /// <summary>The sails of a mill stand fast. They take the wind that comes along their axle, from the front or from behind. A mill aboard a ship is Atlas Core's, which looks after this one.</summary>
         [HarmonyPatch(typeof(BEBehaviorWindmillRotor), "CheckWindSpeed"), HarmonyPriority(Priority.First)] static class Mill
