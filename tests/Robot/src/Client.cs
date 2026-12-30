@@ -10,14 +10,16 @@ static class Mine
     {
         if (done) return; done = true; foreach (var t in typeof(SkyView).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract)) foreach (var m in t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
         {
-            var p = m.GetParameters(); if (m.Name.Contains('<') || m.IsAbstract || m.ReturnType != typeof(void) || !(m.Name == "OnRenderFrame" || p.Length == 1 && p[0].ParameterType == typeof(float))) continue;
+            var p = m.GetParameters(); if (m.Name.Contains('<') || m.Name.StartsWith("set_") || m.IsAbstract || m.ReturnType != typeof(void) || !(m.Name == "OnRenderFrame" || p.Length == 1 && p[0].ParameterType == typeof(float))) continue;
             h.Patch(m, new HarmonyMethod(typeof(Mine), nameof(In)), new HarmonyMethod(typeof(Mine), nameof(Out)));
         }
     }
     static void In(out long __state) => __state = System.Diagnostics.Stopwatch.GetTimestamp();
-    static void Out(long __state, MethodBase __originalMethod) { double ms = System.Diagnostics.Stopwatch.GetElapsedTime(__state).TotalMilliseconds; if (Environment.CurrentManagedThreadId != main && main != 0) return; string k = __originalMethod.DeclaringType.Name + "." + __originalMethod.Name; lock (all) { all.TryGetValue(k, out var a); all[k] = (a.sum + ms, Math.Max(a.most, ms), a.n + 1); } }
-    static int main; public static void Clear() { main = Environment.CurrentManagedThreadId; lock (all) all.Clear(); }
-    public static string Say(int frames) { lock (all) return $"{all.Values.Sum(a => a.sum) / frames:0.000} ms a frame" + string.Concat(all.OrderByDescending(a => a.Value.sum).Take(6).Select(a => $"; {a.Key} {a.Value.sum / frames:0.0000} a frame, {a.Value.most:0.00} at most, {a.Value.n} times")); }
+    static void Out(long __state, MethodBase __originalMethod) { double ms = System.Diagnostics.Stopwatch.GetElapsedTime(__state).TotalMilliseconds; string k = (Environment.CurrentManagedThreadId == main || main == 0 ? "" : "server ") + __originalMethod.DeclaringType.Name + "." + __originalMethod.Name; lock (all) { all.TryGetValue(k, out var a); all[k] = (a.sum + ms, Math.Max(a.most, ms), a.n + 1); } }
+    static int main; public static void Clear() { main = Environment.CurrentManagedThreadId; lock (all) all.Clear(); rubbish = GC.GetTotalPauseDuration().TotalMilliseconds; full = GC.CollectionCount(2); }
+    static double rubbish; static int full;
+    static double Of(bool server, int n) => all.Where(a => a.Key.StartsWith("server ") == server).Sum(a => a.Value.sum) / n;
+    public static string Say(int frames) { lock (all) return $"{Of(false, frames):0.000} ms a frame, on the server {Of(true, 1):0.0} ms in all; the whole game stood still for {GC.GetTotalPauseDuration().TotalMilliseconds - rubbish:0} ms to clear memory, {GC.CollectionCount(2) - full} times all of it" + string.Concat(all.OrderByDescending(a => a.Value.sum).Take(8).Select(a => $"; {a.Key} {a.Value.sum / frames:0.0000} a frame, {a.Value.most:0.00} at most, {a.Value.n} times")); }
 }
 
 public sealed partial class Robot

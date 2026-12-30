@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
@@ -12,19 +13,21 @@ namespace WeatherWerks
     public sealed class Tornado : IDisposable
     {
         const int Most = 3, Looks = 6;
-        readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Twister[] found = new Twister[4]; readonly List<Twister> near = new(); readonly Random dice = new(); readonly BlockPos at = new(0); float[] loose; int wait;
+        readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Twister[] found = new Twister[4]; readonly List<Twister> near = new(); readonly Random dice = new(); readonly BlockPos at = new(0); float[] loose; bool[] house; int wait;
         public int Took { get; private set; } public double Spent { get; private set; }
 
-        public Tornado(ICoreServerAPI api, Weather weather) { this.api = api; this.weather = weather; listener = api.Event.RegisterGameTickListener(Tick, 100); }
-        public void Dispose() => api.Event.UnregisterGameTickListener(listener);
+        public Tornado(ICoreServerAPI api, Weather weather) { this.api = api; this.weather = weather; listener = api.Event.RegisterGameTickListener(Tick, 100); api.Event.PlayerNowPlaying += Tell; }
+        /// <summary>Who joins later must know which have stood still, or he sees them somewhere else.</summary>
+        void Tell(IServerPlayer p) { foreach (var (id, s) in sites) if (s.Until > 0) api.Network.GetChannel(LandMap.Channel).SendPacket(new Stands { Id = id, Held = s.Until * Second, Still = s.Still }, p); }
+        public void Dispose() { api.Event.UnregisterGameTickListener(listener); api.Event.PlayerNowPlaying -= Tell; }
 
         void Tick(float dt)
         {
             // What holds how fast is looked up once, right after the start and not when the first one comes.
             if (loose == null) Weigh();
-            if (--wait <= 0) { wait = 50; near.Clear(); if (Force.Allowed(api) > 1) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Force.Here(e)) { int n = weather.Sky.Twisters(e.X, e.Z, weather.Now, 260, found); for (int i = 0; i < n && near.Count < Most; i++) if (!near.Contains(found[i])) near.Add(found[i]); } }
+            if (--wait <= 0) { wait = 50; near.Clear(); if (Force.Allowed(api) > 1) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Force.Here(e)) { int n = weather.Sky.Twisters(e.X, e.Z, weather.Now, Twister.Furthest + 110, found); for (int i = 0; i < n && near.Count < Most; i++) if (!near.Contains(found[i])) near.Add(found[i]); } }
             if (near.Count == 0) return; long t = System.Diagnostics.Stopwatch.GetTimestamp();
-            foreach (var w in near) { Throw(w, Math.Min(dt, .25f)); Tear(w); } Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+            foreach (var w in near) { Throw(w, Math.Min(dt, .25f)); Tear(w, weather.Now); Stand(w, weather.Now); } Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
         }
 
         /// <summary>Animals and things that lie about, but not a trader or what is his. Players are moved on their own computer. Whoever sits on a mount in it is thrown off first.</summary>
@@ -41,8 +44,15 @@ namespace WeatherWerks
         /// <summary>One body in the wind of the tornado. 70 metres a second carry it along with 12 blocks a second. What is under a roof or in a hole is left alone.</summary>
         public static bool Pull(ICoreAPI api, Weather weather, Twister w, Entity e, double now, float dt)
         {
-            var p = e.Pos; int roof = api.World.BlockAccessor.GetRainMapHeightAt((int)p.X, (int)p.Z); if (roof > p.Y + 1.2) return false; double x = 0, z = 0, up = 0; w.AddTo(p.X, p.Z, now, p.Y - roof, ref x, ref z, ref up); double v = Math.Sqrt(x * x + z * z + up * up); if (v < 18) return false;
+            var p = e.Pos; int roof = Roof(api.World.BlockAccessor, (int)p.X, (int)p.Y, (int)p.Z); if (roof > p.Y + 1.2) return false; double x = 0, z = 0, up = 0; w.AddTo(p.X, p.Z, now, p.Y - roof, ref x, ref z, ref up); double v = Math.Sqrt(x * x + z * z + up * up); if (v < 18) return false;
             double k = Math.Min(1, dt * 5 * Math.Min(1.5, v * v / 2000)), to = 12.0 / 70 / 60; p.Motion.X += (x * to - p.Motion.X) * k; p.Motion.Z += (z * to - p.Motion.Z) * k; p.Motion.Y += Math.Max(0, up * to * 1.3 - p.Motion.Y) * k + Vintagestory.API.Config.GlobalConstants.GravityPerSecond * dt * Math.Min(1, up / 22); return true;
+        }
+
+        /// <summary>The height of what keeps the wind off a place: the top of the ground or of a roof. Leaves are none.</summary>
+        static int Roof(IBlockAccessor a, int x, int y, int z)
+        {
+            int top = a.GetRainMapHeightAt(x, z); if (top <= y + 1) return top; var at = new BlockPos(x, top, z, 0);
+            for (; at.Y > y + 1; at.Y--) { var b = a.GetBlock(at); if (b.Id != 0 && b.BlockMaterial != EnumBlockMaterial.Leaves && b.BlockMaterial != EnumBlockMaterial.Plant && b.CollisionBoxes?.Length > 0) return at.Y; } return Math.Min(top, y + 1);
         }
 
         /// <summary>Metres a second that it takes to tear a block loose. Nothing for what stays.</summary>
@@ -51,20 +61,46 @@ namespace WeatherWerks
             if (b?.Code == null || b.Id == 0 || all < 2) return 0; float storm = Force.Holds(b, all); if (storm > 0) return storm;
             if (b.BlockMaterial == EnumBlockMaterial.Leaves) return 40;
             // Leaves are leaves in every mod. What else another mod calls a plant may be something that somebody grows.
-            if (b.BlockMaterial == EnumBlockMaterial.Plant && b.Replaceable > 500 && b.Code.Domain == "game") return 28; string p = b.Code.Path; return all > 2 && b.EntityClass == null && b.Code.Domain == "game" && (p.StartsWith("planks-") || p.StartsWith("plankslab-") || p.StartsWith("plankstairs-")) ? 62 : 0;
+            if (b.BlockMaterial == EnumBlockMaterial.Plant && b.Replaceable > 500 && b.Code.Domain == "game") return 28; return 0;
         }
 
-        void Weigh() { int all = Force.Allowed(api); loose = new float[api.World.Blocks.Count]; for (int i = 0; i < loose.Length; i++) loose[i] = Loose(api.World.Blocks[i], all); }
+        /// <summary>Metres a second that it takes to tear a piece out of a house, if storms may take everything. Nothing for what is no part of a house.</summary>
+        public static float House(Block b)
+        {
+            if (b?.Code == null || b.Id == 0 || b.Code.Domain != "game") return 0; string p = b.Code.Path; bool door = p.StartsWith("door-") || p.StartsWith("trapdoor"); if (door) return 56; if (b.EntityClass != null && b is not Vintagestory.GameContent.BlockMicroBlock) return 0;
+            if (b.EntityClass != null) return 72; if (p.StartsWith("slantedroofing") || p.StartsWith("mudbrick") || p.StartsWith("cob") && !p.StartsWith("cobble") || p.StartsWith("daub") || p.StartsWith("wattle")) return 56; if (p.StartsWith("plank") || p.StartsWith("plaster")) return 60;
+            if (p.StartsWith("log-placed") || p.StartsWith("debarkedlog")) return 68; if (p.StartsWith("cobblestone") || p.StartsWith("drystone")) return 70; return p.StartsWith("stonebrick") || p.StartsWith("claybrick") || p.StartsWith("rockpolished") || p.StartsWith("ashlar") ? 76 : 0;
+        }
+
+        /// <summary>One that has a house under it which it can take.</summary>
+        sealed class Site { public double Last, Until, Told; public int X, Z; public float Found; public bool Still; }
+        readonly Dictionary<long, Site> sites = new(); const double Second = 1 / 2880.0, Longest = 80;
+
+        /// <summary>While there is something left of the house it stays there. Not for ever: a castle does not hold it.</summary>
+        public void Stand(Twister w, double now)
+        {
+            if (sites.Count > 40) foreach (var old in sites.Where(p => now - p.Value.Last > .2).Select(p => p.Key).ToArray()) sites.Remove(old); if (!sites.TryGetValue(w.Id, out var s)) sites[w.Id] = s = new Site { Last = now }; double since = Math.Clamp(now - s.Last, 0, Second); s.Last = now; s.Found *= .985f;
+            bool still = s.Found > .35f && w.Power(now) > .5 && s.Until < Longest; if (still) { s.Until += since / Second; weather.Sky.Hold(w.Id, w.Held + since); } if (still == s.Still && (!still || now - s.Told < .5 * Second)) return;
+            s.Still = still; s.Told = now; api.Network.GetChannel(LandMap.Channel).BroadcastPacket(new Stands { Id = w.Id, Held = w.Held, Still = still });
+        }
+
+        /// <summary>For trials: the setting has changed.</summary>
+        public void Anew() { loose = null; sites.Clear(); }
+        void Weigh() { int all = Force.Allowed(api); loose = new float[api.World.Blocks.Count]; house = new bool[loose.Length]; for (int i = 0; i < loose.Length; i++) { var b = api.World.Blocks[i]; loose[i] = Loose(b, all); if (all > 2 && House(b) is > 0 and var h) { house[i] = true; loose[i] = h; } } }
 
         /// <summary>A few looks at what stands on top within the strong wind, and at most one block torn. Ten times a second one block, and never several in one tick.</summary>
-        public void Tear(Twister w)
+        public void Tear(Twister w, double now)
         {
-            var a = api.World.BlockAccessor; double now = weather.Now; w.Where(now, out double x, out double z); if (loose == null) Weigh();
-            for (int i = 0; i < Looks; i++)
+            var a = api.World.BlockAccessor; w.Where(now, out double x, out double z); if (loose == null) Weigh();
+            // A wide one is over more land, so it looks at more of it.
+            for (int i = 0, looks = (int)(Looks * Math.Clamp(w.Core / 8, 1, 2)); i < looks; i++)
             {
-                double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2, bx = x + r * Math.Cos(turn), bz = z + r * Math.Sin(turn); int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) continue; double e = 0, s = 0, up = 0; w.AddTo(bx, bz, now, 1, ref e, ref s, ref up); double v = Math.Sqrt(e * e + s * s + up * up);
+                double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2, bx = x + r * Math.Cos(turn), bz = z + r * Math.Sin(turn);
+                // Where it has found a house it looks again, so that it works on that.
+                if ((i & 1) == 1 && sites.TryGetValue(w.Id, out var s) && s.Found > .05f) { bx = s.X + dice.Next(-5, 6) + .5; bz = s.Z + dice.Next(-5, 6) + .5; }
+                int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) continue; double e = 0, so = 0, up = 0; w.AddTo(bx, bz, now, 1, ref e, ref so, ref up); double v = Math.Sqrt(e * e + so * so + up * up);
                 float hold = 0; Block b = null; for (int up1 = 1; up1 >= 0 && hold == 0; up1--) { b = a.GetBlock(at.Set((int)bx, y + up1, (int)bz)); hold = b.Id < loose.Length ? loose[b.Id] : 0; } if (hold == 0 || v < hold || weather.Force.Kept(at)) continue;
-                a.BreakBlock(at, null, b.BlockMaterial is EnumBlockMaterial.Leaves or EnumBlockMaterial.Plant ? .08f : .5f); Took++; return;
+                if (house[b.Id] && sites.TryGetValue(w.Id, out var site)) { site.Found = 1; site.X = at.X; site.Z = at.Z; } a.BreakBlock(at, null, b.BlockMaterial is EnumBlockMaterial.Leaves or EnumBlockMaterial.Plant ? .08f : .5f); Took++; return;
             }
         }
     }
