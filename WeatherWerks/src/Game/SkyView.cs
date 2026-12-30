@@ -51,7 +51,7 @@ namespace WeatherWerks
         {
             var p = api.World.Player?.Entity?.Pos; if (p == null) return; double days = weather.Now, w = RainOf(p.X, p.Z), k = Math.Min(1, dt / 3);
             ref readonly var m = ref weather.Mass(p.X, p.Z, days); var c = weather.Cover(p.X, p.Z, days, w);
-            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; hail = c.Hail; Ring += (Sky.Ring(c) - Ring) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
+            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; hail = weather.Hail(p.X, p.Z); Ring += (Sky.Ring(c) - Ring) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
             // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
             double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Edge(c, gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low, 185, veil * veil);
             // After a night's sleep it is there at once, like the clouds themselves.
