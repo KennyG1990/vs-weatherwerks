@@ -49,10 +49,11 @@ public sealed partial class Robot
             Check(near < .45 && away == 1 && wood == 1 && rock == 1, $"half a minute leaves {near:P0} of the leaves within 12 blocks, {away:P0} beyond 22, {wood:P0} of the planks, {rock:P0} of the stone"); Check(took is > 100 and <= 300 && ms / 300 < 1, $"{took} blocks in 300 goes, {N(ms / 300, "0.000")} ms each, so {N(ms / 300 / 3, "0.0000")} ms a tick while one is near");
             Setting("everything"); for (int i = -24; i <= 24; i++) for (int j = -24; j <= 24; j++) World.SetBlock(0, new BlockPos(x + i, y, z + j, 0));
             // One goes over a house at two blocks a second. Ten steps a second, as in the game, on a clock of their own.
-            double dear = 0; (double gone, double left, double held, double end) Over(int id, double top, double core, int half, Action between = null)
+            // Each house gets a tornado of its own: one stands still for 80 seconds in all, whatever it meets.
+            double dear = 0; int nth = 0; (double gone, double left, double held, double end) Over(int id, double top, double core, int half, Action between = null)
             {
                 var all = new System.Collections.Generic.List<BlockPos>(); for (int i = -half; i <= half; i++) for (int j = -half; j <= half; j++) for (int k = 0; k <= 4; k++) { bool wall = Math.Max(Math.Abs(i), Math.Abs(j)) == half; var p = new BlockPos(x + i, y + k, z + j, 0); World.SetBlock(k == 4 || k == 0 || wall ? id : 0, p); if (k == 4 || k == 0 || wall) all.Add(p); }
-                between?.Invoke(); double t0 = w.Now, gone = -1; var one = new Twister { X = x - 40, Z = z, Mid = t0, Half = 1, Drift = 2 * 2880, Top = top, Core = core, Side = 1, Key = 35, Id = 900 + (long)(top * 10 + half) }; double c = Cpu.Now; int steps = 0;
+                between?.Invoke(); double t0 = w.Now, gone = -1; var one = new Twister { X = x - 40, Z = z, Mid = t0, Half = 1, Drift = 2 * 2880, Top = top, Core = core, Side = 1, Key = 35, Id = 900 + ++nth }; double c = Cpu.Now; int steps = 0;
                 for (int i = 0; i < 1600; i++) { double now = t0 + i * .1 / 2880; one.Where(now, out double wx, out double wz); if (wx > x + 45) break; w.Tornado.Tear(one, now); w.Tornado.Stand(one, now); steps++; if (gone < 0 && i % 10 == 0 && all.Count(p => World.GetBlock(p).Id == id) < .03 * all.Count) gone = i / 10.0; }
                 double tick = (Cpu.Now - c) / steps / 3; dear = Math.Max(dear, tick); Say($"{all.Count} pieces, {steps / 10} seconds, {N(tick, "0.0000")} ms a tick"); double left = all.Count(p => World.GetBlock(p).Id == id) / (double)all.Count; one.Where(t0 + steps * .1 / 2880, out double ex, out double ez); foreach (var p in all) World.SetBlock(0, p); return (gone, left, one.Held * 2880, ex - x);
             }

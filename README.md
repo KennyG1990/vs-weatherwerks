@@ -110,7 +110,7 @@ On the southern half of the world north and south change places, and the low is 
 
 What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A tornado also takes leaves and wild plants.
 
-**A tornado on your house stays there until the house is gone.** It takes the roof first and works its way down. Boards, planks and mud brick fall to most of them, logs and rough stone only from about 70 m/s, brick and polished stone from 76. So build in stone, reinforce what matters, and have a cellar. None of it comes into a closed room.
+**A tornado on your house stays there until the house is gone.** It takes the roof first and works its way down. It has 80 seconds for that in all, so of a castle or a whole village something is left. Boards, planks and mud brick fall to most of them, logs and rough stone only from about 70 m/s, brick and polished stone from 76. So build in stone, reinforce what matters, and have a cellar. None of it comes into a closed room.
 
 In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
 
