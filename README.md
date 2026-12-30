@@ -121,7 +121,7 @@ You can put WeatherWerks into a world that you already have.
 
 ## Works with
 
-- **[Atlas Core](https://github.com/KennyG1990/vs-atlas-core) and [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls).** Waves, sails, windmills and airships take their wind from here. Nothing to set up. Neither needs the other.
+- **[Atlas Core](https://github.com/KennyG1990/vs-atlas-core) and [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls).** Waves, sails, windmills and airships take their wind from here. With an Atlas Core newer than 0.3.0-rc.12 an airship also flies in the air of the day: at the same temperature it carries about two percent more in a strong high and three percent less in a damp low. Nothing to set up. Neither needs the other.
 - **Multiplayer.** Everybody sees the same sky. The weather is worked out from the world itself, so the server does not have to send it.
 - **For admins:** `/weather setprecip` and `/weather stoprain` still order rain and dry weather, and the sky goes along. The commands that pick one of the game's own weather patterns, winds or storms say that they worked, but nothing happens: those patterns are gone.
 

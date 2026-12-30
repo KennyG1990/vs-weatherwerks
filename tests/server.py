@@ -2,7 +2,7 @@
 import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(REPO / "tools")); import build
-GAME = build.G; T = REPO / "run/test"
+GAME = build.G; T = REPO / "run/test"; WITH = Path(os.environ.get("WITH") or T / "with")          # the other mods as zips
 def port():
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
 class Server:
@@ -45,6 +45,12 @@ def main(parts):
         s = Server("hills", mods); ok = s.start() and s.ask("hills", secs=240); rc = s.stop(); this = report("hills and the wind", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "balance" in parts:
         s = Server("balance", mods, kind="standard"); ok = s.start() and s.ask("balance", secs=400); rc = s.stop(); this = report("a year on hills and in valleys", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "airs" in parts:          # alone, and with an Atlas Core that asks for the air (after 0.3.0-rc.12)
+        s = Server("airs", mods); ok = s.start() and s.ask("airs"); rc = s.stop(); this = report("the air to fly in", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+        if not os.environ.get("WITH"): print("LEFT OUT the half with Atlas Core: WITH=folder names the folder with one that asks for the air", flush=True)
+        else:
+            more = sorted(WITH.glob("AtlasCore*.zip")); assert len(more) == 1, f"put one Atlas Core into {WITH}"
+            s = Server("airs-with", [*mods, *more]); ok = s.start() and s.ask("airs", "with"); rc = s.stop(); this = report("the same with Atlas Core", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "low" in parts:
         s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("hang"); ok = ok and s.ask("hooks"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
         ok = s.start() and s.ask("keep"); rc = s.stop(); good &= report("after a restart", s, ok, rc)

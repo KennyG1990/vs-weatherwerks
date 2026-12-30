@@ -3,6 +3,12 @@ using Vintagestory.API.Common; using Vintagestory.API.MathTools; using WeatherWe
 
 public sealed partial class Robot
 {
+    /// <summary>One creature that makes weather, at once and without waiting for the next question, or none. The ten numbers of the list: place, reach, degrees, wind, wet, fog, kind, number.</summary>
+    void Breathes(params double[] one)
+    {
+        int List(int dimension, double x, double y, double z, double far, double[] into) { one.CopyTo(into, 0); return 1; } if (one.Length == 10) sapi.ObjectCache[Creatures.Theirs] = (Func<int, double, double, double, double, double[], int>)List; else sapi.ObjectCache.Remove(Creatures.Theirs);
+        typeof(Creatures).GetMethod("Ask", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(Weather.Server.Creatures, new object[] { 0f });
+    }
     /// <summary>Weather that creatures make, with a made-up list in the place of the other mod: one cold and wet, one hot and dry. What the thermometer, the wind and the snowfall say near them, that it is gone with the list, and what twenty cost.</summary>
     void Beasts(string[] a)
     {

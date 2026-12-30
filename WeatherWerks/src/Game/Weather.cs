@@ -127,6 +127,20 @@ namespace WeatherWerks
         /// <summary>Relative humidity, 0 to 1, for air of this temperature.</summary>
         public double Humidity(double x, double z, double days, double celsius) { ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w); return Sky.Humidity(celsius, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground)); }
 
+        /// <summary>The water in the air over a square of 64 blocks for ten minutes of the game, which is twenty seconds of play. It makes two percent of the density at most.</summary>
+        struct Water { public long X, Z, T; public int Age, Floor; public double Vapour, Celsius; } readonly ThreadLocal<Water[]> waters = new(() => new Water[256]);
+        /// <summary>The air that something flies in: the pressure at sea level, as a barometer shows it, and that of the water vapour at this altitude, both in pascals.</summary>
+        public void Air(double x, double y, double z, out double sea, out double vapour)
+        {
+            double days = Now; sea = At(x, z, days).Mass.Pressure.V * 100; long wx = (long)Math.Floor(x) >> 6, wz = (long)Math.Floor(z) >> 6, wt = (long)Math.Floor(days * 144); ref Water v = ref waters.Value[(int)((wx & 15) | (wz & 15) << 4)];
+            if (v.Age != age || v.X != wx || v.Z != wz || v.T != wt)
+            {
+                int mx = (int)(wx << 6) + 32, mz = (int)(wz << 6) + 32; v.Floor = Math.Max(Sea, Api.World.BlockAccessor.GetRainMapHeightAt(mx, mz)); v.Celsius = Api.World.BlockAccessor.GetClimateAt(new BlockPos(mx, v.Floor, mz, 0), EnumGetClimateMode.ForSuppliedDateValues, days)?.Temperature ?? 15;          // for a day and not for now, or a hot creature in the middle would thin the air of the whole square
+                v.Vapour = Humidity(mx, mz, days, v.Celsius) * Sky.Full(v.Celsius); v.X = wx; v.Z = wz; v.T = wt; v.Age = age;
+            }
+            vapour = Sky.Aloft(v.Vapour, v.Celsius, y - v.Floor);
+        }
+
         /// <summary>How thundery it is here now, 0 to 1. Too cold for thunder it is snow.</summary>
         public double Thunder(double x, double z) { double days = Now; ref Cell c = ref At(x, z, days); double t = Cover(x, z, days, Climate(ref c)).Thunder; return t < .05 || Sky.Globe.Usual(days, c.Mass.Degrees.V) + c.Mass.Warmth.V < 5 ? 0 : t; }
 
