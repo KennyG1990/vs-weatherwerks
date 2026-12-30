@@ -20,10 +20,11 @@ namespace WeatherWerks
         /// <summary>
         /// The heights of snow that may fall, each an eighth of a block. The game has blocks for seven and lays three, however long it snows. With deep snow it lays all seven.
         /// Not a full block: up to seven one sinks in, a full one is higher than a player can step. A list that somebody else has changed stays.
+        /// Off until it is chosen: beside bare ground five layers and more have an edge of a quarter block, and what slides fast is stopped by it.
         /// </summary>
         public static AssetLocation[] Heights(IWorldAccessor world, AssetLocation[] own)
         {
-            var all = Enumerable.Range(1, 7).Select(i => new AssetLocation("snowlayer-" + i)).ToArray(); return world.Config.GetString(Setting, "deep") == "thin" || own == null || !own.SequenceEqual(all.Take(3)) ? own : all;
+            var all = Enumerable.Range(1, 7).Select(i => new AssetLocation("snowlayer-" + i)).ToArray(); return world.Config.GetString(Setting, "thin") != "deep" || own == null || !own.SequenceEqual(all.Take(3)) ? own : all;
         }
 
         /// <summary>So many regions in one look, five looks a second.</summary>
