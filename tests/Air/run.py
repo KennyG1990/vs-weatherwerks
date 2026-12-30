@@ -1,4 +1,4 @@
-"""Checks the air model without the game, in seconds. Usage: run.py [low large year land cost calibrate maps skies], nothing for all checks. The parts run side by side, the cost alone at the end."""
+"""Checks the air model without the game, in seconds. Usage: run.py [low large year damp land cost calibrate maps skies], nothing for all checks. The parts run side by side, the cost alone at the end."""
 import hashlib, subprocess, sys
 from pathlib import Path
 T = Path(__file__).resolve().parent; REPO = T.parents[1]; W = REPO / "run/air"; W.mkdir(parents=True, exist_ok=True); EXE = W / "out/air.exe"; MAPS = W / "maps"
@@ -9,7 +9,7 @@ def build():
     b = subprocess.run(["dotnet", "build", str(W), "-c", "Release", "-o", str(W / "out"), "--nologo", "-v", "q", "-p:UseSharedCompilation=false", "-nodeReuse:false"], capture_output=True, text=True)
     if b.returncode: sys.exit("\n".join(sorted({l.strip()[:300] for l in b.stdout.splitlines() if "error" in l})))
     seen.write_text(mark)
-build(); parts = sys.argv[1:] or ["low", "large", "year", "land", "cost"]; bad = 0
+build(); parts = sys.argv[1:] or ["low", "large", "year", "damp", "land", "cost"]; bad = 0
 if "calibrate" in parts:
     subprocess.run([str(EXE), "calibrate", str(MAPS)], check=True); (REPO / "WeatherWerks/src/Air/RainTable.cs").write_text((MAPS / "RainTable.cs").read_text()); parts.remove("calibrate"); parts and build()
 if "maps" in parts: subprocess.run([str(EXE), "maps", str(MAPS)], check=True); subprocess.run([sys.executable, str(T / "draw.py"), str(MAPS)], check=True); parts.remove("maps")
