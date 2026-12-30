@@ -53,6 +53,12 @@ def main(parts):
         s = Server("cost", mods); ok = s.start() and s.ask("cost"); rc = s.stop(); this = report("what it costs", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "year" in parts:
         s = Server("year", mods, config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("year") and s.ask("snow"); rc = s.stop(); this = report("a year for the farmer", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "ships" in parts:          # Atlas Core and Horizons & Hulls as they are published, from run/test/with
+        more = sorted((T / "with").glob("AtlasCore*.zip")) + sorted((T / "with").glob("HorizonsAndHulls*.zip")); assert len(more) == 2, "put the two published mods into run/test/with"
+        s = Server("ships", [*mods, *more]); ok = s.start() and s.ask("ships") and s.ask("low"); rc = s.stop(); this = report("with Atlas Core and Horizons & Hulls", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "without" in parts:
+        s = Server("without", mods); ok = s.start() and s.ask("leave"); rc = s.stop(); this = report("a world with the mod", s, ok, rc); [(s.data / "Mods" / Path(m).name).unlink() for m in mods]
+        ok = s.start(); time.sleep(8); rc = s.stop(); text = s.read(); bad = sorted({l[:240] for l in text.splitlines() if re.search(r"\[(Error|Fatal)\]|Exception", l)}); fine = ok and rc == 0 and not bad and "weatherrobot" not in text.lower().split("mods, sorted")[-1][:400]; print(f"== the same world without it: {'ok' if fine else 'NOT OK'}", ("PASS" if fine else "FAIL") + " it starts, runs and saves", *bad[:8], sep="\n"); good &= this and fine; shutil.rmtree(s.data, ignore_errors=True) if this and fine else None
     if "dice" in parts:
         s = Server("dice", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("climate", "off"); rc = s.stop(); this = report("with the setting off", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "oldland" in parts:
