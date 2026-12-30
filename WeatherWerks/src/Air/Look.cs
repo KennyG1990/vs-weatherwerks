@@ -59,6 +59,9 @@ namespace WeatherWerks.Air
         static Tile Decks(in Cover c, double rough) => new() { Thick = Math.Min(1, .22 + .3 * c.Deck + .3 * c.Rain + .06 * rough), Bright = Mix(.97, .8, c.Deck) - .32 * c.Rain, Flat = Mix(.45, .12, Math.Max(c.Rain, c.Deck - .4)), Dense = Mix(.35, 1, c.Deck) };
         static Tile Heaped(in Cover c, double n, double rough) => new() { Thick = .16 + .55 * Math.Min(.6, c.Heaps - n) + .04 * rough, Bright = 1, Flat = 0, Dense = .9 };
 
+        /// <summary>Where the clouds of a place begin, in blocks above the land around. A grey deck without rain hangs a little higher than what rains.</summary>
+        public static double Edge(in Cover c, double gap) => Ceiling(gap) + 26 * c.Deck * (1 - c.Rain);
+
         /// <summary>How many blocks the tallest cloud over a place reaches up from where the clouds begin: 340 for a full thunderstorm, 150 under steady rain, up to 80 for the heaps of a fair day, nothing without cloud. The thin veil hangs above all of them and does not count.</summary>
         public static double Tall(in Cover c) => Math.Max(Math.Max(Step(c.Tower, .02, .1) * Towers(c, 0).Tall, Step(c.Deck, 0, .1) * Decks(c, 0).Tall), Heaped(c, .05, 0).Tall);
     }

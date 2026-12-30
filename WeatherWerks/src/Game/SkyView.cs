@@ -30,7 +30,7 @@ namespace WeatherWerks
         bool Over(double x, double z, float[] into)
         {
             if (into == null) return false; double days = weather.Now, w = RainOf(x, z); var m = Sky.At(x, z, days); var g = Sky.Under(m, x, z, days); var c = Sky.Clouds(m, x, z, days, w, g); if (weather.Game.OverridePrecipitation is { } order) Sky.Ordered(ref c, order);
-            double at = Math.Max(0, g.Top) + Sky.Ceiling(Sky.Gap(m, days, w, c.Wet, c.Shade, g)); Sky.Wind(m, days, at, 0, out double e, out double s); double k = Drifting;
+            double at = Math.Max(0, g.Top) + Sky.Edge(c, Sky.Gap(m, days, w, c.Wet, c.Shade, g)); Sky.Wind(m, days, at, 0, out double e, out double s); double k = Drifting;
             for (int i = 0; i < into.Length; i++) into[i] = (float)(i switch { 0 => c.Deck, 1 => c.Veil, 2 => c.Heaps, 3 => c.Tower, 4 => c.Rain, 5 => c.Thunder, 6 => at, 7 => e * k, 8 => s * k, 12 => at + Sky.Tall(c), _ => 0 }); return true;
         }
         /// <summary>Metres a second of wind in blocks a second on the map.</summary>
@@ -53,7 +53,7 @@ namespace WeatherWerks
             ref readonly var m = ref weather.Mass(p.X, p.Z, days); var c = weather.Cover(p.X, p.Z, days, w);
             deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; hail = c.Hail; Ring += (Sky.Ring(c) - Ring) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
             // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
-            double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Ceiling(gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
+            double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Edge(c, gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low, 185, veil * veil);
             if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
             weather.Game.CloudLevelRel = (float)((weather.Sea + level) / api.World.BlockAccessor.MapSizeY);
             Sky.Wind(m, days, level, 0, out double e, out double s); double scale = Drifting; driftX = e * scale; driftZ = s * scale;
@@ -61,7 +61,8 @@ namespace WeatherWerks
             weather.Wind(p.X, Math.Max(p.Y, weather.Sea), p.Z, out double le, out double ls); double lx = LeanX + le * dt * 3, lz = LeanZ + ls * dt * 3, ll = Math.Sqrt(lx * lx + lz * lz); if (ll > .01) { LeanX = (float)(lx / ll); LeanZ = (float)(lz / ll); }
             // Fog lies on the ground when the air is full and hardly moves. Rain washes it out. And who climbs into the cloud has it around.
             double ground = api.World.BlockAccessor.GetRainMapHeightAt((int)p.X, (int)p.Z) - weather.Sea, slow = weather.Over(p.X, weather.Sea, p.Z) * Sky.GameWind; mist += (Step(gap, 1.25, .62) * (1 - Step(slow, 2.5, 6)) * (1 - Step(c.Rain, 0, .06)) - mist) * k; floor = k >= 1 ? ground : floor + Math.Clamp(ground - floor, -4 * dt, 4 * dt);
-            inCloud = deck * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + 24, level + 34)); Far(p, dt); breath += ((weather.Creatures.At(p.X, p.Y, p.Z, 0, out var b) ? b.Fog : 0) - breath) * Math.Min(1, dt); if ((blown -= dt) <= 0) { blown = 1; whiter = White(p, c.Rain); } white += (whiter - white) * Math.Min(1, dt / 2);
+            // As far up as the cloud is drawn, and in a tower as well as in a deck.
+            double tall = Math.Max(24, Sky.Tall(c)); inCloud = Math.Max(deck, Step(tower, .2, .6)) * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + tall, level + tall + 10)); Far(p, dt); breath += ((weather.Creatures.At(p.X, p.Y, p.Z, 0, out var b) ? b.Fog : 0) - breath) * Math.Min(1, dt); if ((blown -= dt) <= 0) { blown = 1; whiter = White(p, c.Rain); } white += (whiter - white) * Math.Min(1, dt / 2);
         }
 
         float blown; double whiter;
