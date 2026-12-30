@@ -83,7 +83,8 @@ namespace WeatherWerks
         {
             double days = Now, above = Math.Max(0, y - Sea); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, .5, c.Ground).Shade; } else c.Shade = 0;
             Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); double k = Sky.Gust(c.Mass, x, z, days, above) / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
-            east *= k; south *= k; if (twister && Twist(ref c) is { } w) { double e = 0, s = 0, up = 0; w.AddTo(x, z, days, y - Sea, ref e, ref s, ref up); east += e / Sky.GameWind; south += s / Sky.GameWind; }
+            east *= k; south *= k; if (twister && Twist(ref c) is { } w) { double e = 0, s = 0, up = 0; w.AddTo(x, z, days, y - Sea - Math.Max(0, c.Ground.Top), ref e, ref s, ref up);          // it leans from where it stands, and that may be a hill
+                east += e / Sky.GameWind; south += s / Sky.GameWind; }
         }
         /// <summary>The tornado that can be felt from this square, if there is one.</summary>
         Twister Twist(ref Cell c) { if (!c.Asked) { c.Asked = true; var one = found.Value; c.Twist = Sky.Twisters((c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, 160, one) > 0 ? one[0] : null; } return c.Twist; }

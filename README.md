@@ -149,7 +149,7 @@ You can put WeatherWerks into a world that you already have.
 
 ## Download
 
-[**On the Vintage Story mod site**](https://mods.vintagestory.at/weatherwerks), or as a [release here](https://github.com/KennyG1990/vs-weatherwerks/releases). Everything here is a test version: play it, break it, tell us.
+[**Take the newest release here**](https://github.com/KennyG1990/vs-weatherwerks/releases), 0.1.0-rc.2 or later. **Do not use 0.1.0-rc.1:** it ends your game as soon as a tornado is in sight. Everything here is a test version: play it, break it, tell us.
 
 ---
 
