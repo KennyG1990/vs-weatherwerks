@@ -17,6 +17,8 @@ namespace WeatherWerks
     public sealed class Creatures : IDisposable
     {
         public const string Setting = "weatherwerksCreatures";
+        /// <summary>The server notes here at its start whether it makes this weather. A player who joins after the setting was changed goes by the note, so that both sides do the same until the next start.</summary>
+        public const string Runs = "weatherwerksCreaturesRun";
         /// <summary>Below this it snows, above it rains. The same as in the sky.</summary>
         public const float SnowBelow = 1.5f;
         /// <summary>Theirs, a System.Func&lt;int, double, double, double, double, double[], int&gt;: dimension, x, y, z, how many blocks far, a list to fill in with ten numbers for each, see Nearby. Returns how many are in it.</summary>
@@ -24,11 +26,11 @@ namespace WeatherWerks
         /// <summary>Ours, a System.Func&lt;int, double, double, double, long, double[], bool&gt;: dimension, x, y, z, number of a creature to leave out or 0, a list to fill in: degrees, wind to the east, upward and to the south in blocks a second, rain or snow, fog. Returns whether anything gets there. From any thread.</summary>
         public const string Ours = "weatherwerks.creatures";
 
-        readonly ICoreAPI api; readonly long listener; readonly double[] list = new double[Nearby.Most * Nearby.Numbers]; volatile Nearby near; bool offered, failed;
+        readonly ICoreAPI api; readonly long listener; double[] list = new double[256 * Nearby.Numbers]; volatile Nearby near; bool offered, failed;
         /// <summary>Milliseconds that the asking has cost since the start, and how often it was done.</summary>
         public double Spent { get; private set; } public int Asked { get; private set; }
 
-        public Creatures(ICoreAPI api) { this.api = api; if (api.World.Config.GetBool(Setting)) listener = api.Event.RegisterGameTickListener(Ask, 250); }
+        public Creatures(ICoreAPI api) { this.api = api; var config = api.World.Config; bool server = api.Side == EnumAppSide.Server, on = config.GetBool(server ? Setting : Runs); if (server) config.SetBool(Runs, on); if (on) listener = api.Event.RegisterGameTickListener(Ask, 250); }
         public void Dispose() { if (listener != 0) api.Event.UnregisterGameTickListener(listener); Stop(); }
         void Stop() { near = null; if (offered) api.ObjectCache.Remove(Ours); offered = false; }
 
@@ -39,8 +41,11 @@ namespace WeatherWerks
             try
             {
                 // The server wants all of them, a player's computer those it can know of.
-                double x = 0, y = 0, z = 0, far = 1e7; if (api is ICoreClientAPI client) { if (client.World.Player?.Entity?.Pos is not { } p) return; x = p.X; y = p.Y; z = p.Z; far = 300; }
-                int n = sources(0, x, y, z, far, list); near = n > 0 ? new Nearby(list, n) : null; if (!offered) { api.ObjectCache[Ours] = (Func<int, double, double, double, long, double[], bool>)Part; offered = true; }
+                double x = 0, y = 0, z = 0, far = 1e9; if (api is ICoreClientAPI client) { if (client.World.Player?.Entity?.Pos is not { } p) return; x = p.X; y = p.Y; z = p.Z; far = 300; }
+                int n = sources(0, x, y, z, far, list);
+                // A full list has left out those farthest away, and for the server that is the far end of the world. So there is more room, and the question again.
+                while (n * Nearby.Numbers >= list.Length && list.Length < Nearby.Most * Nearby.Numbers) { list = new double[list.Length * 2]; n = sources(0, x, y, z, far, list); }
+                near = n > 0 ? new Nearby(list, n) : null; if (!offered) { api.ObjectCache[Ours] = (Func<int, double, double, double, long, double[], bool>)Part; offered = true; }
             }
             catch (Exception e) { failed = true; Stop(); api.Logger.Error("[weatherwerks] The list of creatures that make weather failed. They are left out until the next start."); api.Logger.Error(e); }
             Spent += Stopwatch.GetElapsedTime(from).TotalMilliseconds; Asked++;

@@ -7,10 +7,10 @@ public sealed partial class Robot
     void Beasts(string[] a)
     {
         Later("beasts"); const string theirs = "aetherkin.weather.sources", ours = "weatherwerks.creatures"; var w = Weather.Server; var cache = sapi.ObjectCache; int asked = 0; bool fails = false; var all = new List<double[]>(); double day = Now, x = Spawn.X, z = Spawn.Z; int ground = World.GetRainMapHeightAt((int)x + 40, (int)z); double y = ground + 15;
-        int List(int dimension, double px, double py, double pz, double far, double[] into) { asked++; if (fails) throw new InvalidOperationException("made up by the check"); for (int i = 0; i < all.Count; i++) all[i].CopyTo(into, i * 10); return all.Count; }
+        int List(int dimension, double px, double py, double pz, double far, double[] into) { asked++; if (fails) throw new InvalidOperationException("made up by the check"); int n = Math.Min(all.Count, into.Length / 10); for (int i = 0; i < n; i++) all[i].CopyTo(into, i * 10); return n; }
         ClimateCondition Air(double px, double pz, EnumGetClimateMode mode, double when) => World.GetClimateAt(new BlockPos((int)px, (int)y, (int)pz, 0), mode, when); var of = EnumGetClimateMode.ForSuppliedDateValues; var now = EnumGetClimateMode.NowValues;
         void Then(int ms, Action next) => sapi.Event.RegisterCallback(_ => { try { next(); } catch (Exception e) { Say("FAIL beasts broke off: " + e); bad++; cache.Remove(theirs); Finish(); } }, ms);
-        Check(!cache.ContainsKey(ours), "without a list there is no entry for the other mod"); double coldX = x + 40, hotX = x - 60; float was = Air(coldX + 5, z, of, day).Temperature;
+        Check(!cache.ContainsKey(ours), "without a list there is no entry for the other mod"); var config = sapi.World.Config; bool noted = config.GetBool(Creatures.Runs); config.SetBool(Creatures.Setting, false); noted &= config.GetBool(Creatures.Runs); config.SetBool(Creatures.Setting, true); Check(noted, "the server has noted that it makes this weather, and the note stays when the setting is changed"); double coldX = x + 40, hotX = x - 60; float was = Air(coldX + 5, z, of, day).Temperature;
         all.Add(new[] { coldX + .5, y + .5, z + .5, 40, -20, 10, .8, .5, 0, 7 }); all.Add(new[] { hotX + .5, y + .5, z + .5, 30, 15, 6, 0, .4, 4, 8 }); cache[theirs] = (Func<int, double, double, double, double, double[], int>)List;
         Then(700, () =>
         {
@@ -27,13 +27,14 @@ public sealed partial class Robot
             {
                 double round = (c.Spent - spent) / Math.Max(1, c.Asked - rounds), sum = 0; double Each(double px, double pz) { long t = 0; for (int r = 0; r < 3; r++) { t = Stopwatch.GetTimestamp(); for (int i = 0; i < 300000; i++) if (c.At(px + (i & 31), y, pz, 0, out var f)) sum += f.Degrees; t = Stopwatch.GetTimestamp() - t; } return t * 1e6 / Stopwatch.Frequency / 300000 * 1000; }
                 double far = Each(x + 350, z + 5000), close = Each(x + 700, z + 300), tick = round * 4 / 30 + 500 * far / 1e6; Check(c.Asked - rounds is > 4 and < 15 && tick < .005, $"{c.Asked - rounds} rounds in 3 s, one with twenty takes {N(round, "0.0000")} ms, a question far from all {N(far)} ns, next to one {N(close)} ns: {N(tick, "0.0000")} ms a tick with five hundred questions, limit 0.005");
-                cache.Remove(theirs); Then(600, () =>
+                // More of them than the list has room for at first. The last one, farthest from the corner of the world, must not be left out.
+                all.Clear(); for (int i = 0; i < 300; i++) all.Add(new[] { x + i * 130, y, z + i * 90, 60, -20, 10, 0, 0, 0, 1000.0 + i }); Then(600, () => { int felt = 0; for (int i = 0; i < 300; i++) if (c.At(x + i * 130, y, z + i * 90, 0, out var f) && f.Degrees == -20) felt++; Check(felt == 300, $"with 300 in the world {felt} of them are felt where they are"); cache.Remove(theirs); Then(600, () =>
                 {
                     Check(!cache.ContainsKey(ours) && !c.At(x, y, z, 0, out _), "without the list the entry and the weather are gone"); cache[theirs] = (Func<int, double, double, double, double, double[], int>)List; Then(600, () =>
                     {
                         bool again = cache.ContainsKey(ours); fails = true; Then(600, () => { int then = asked; Check(again && !cache.ContainsKey(ours) && !c.At(x, y, z, 0, out _), "a list that fails is dropped, and the entry with it"); Then(700, () => { Check(asked == then, "and is not asked again"); cache.Remove(theirs); Finish(); }); });
                     });
-                });
+                }); });
             });
         });
     }

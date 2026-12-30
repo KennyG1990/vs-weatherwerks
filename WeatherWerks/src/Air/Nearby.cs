@@ -16,8 +16,8 @@ namespace WeatherWerks.Air
         public const int Numbers = 10;
         /// <summary>The kind that never brings rain: where it is too warm for snow, nothing falls from it.</summary>
         public const int Blizzard = 0;
-        /// <summary>Room for so many. The server asks for all of the world at once, and there is no nearest one to keep.</summary>
-        public const int Most = 256;
+        /// <summary>No more than so many. The server asks for all of the world at once, and there is no nearest one to keep.</summary>
+        public const int Most = 1024;
         const int Side = 7, Slots = 256, Each = 9; const double Farthest = 128, Calm = .25;
         readonly double[] of; readonly short[] first = new short[Slots], next, whose; readonly int[] cellX, cellZ; int nodes;
         public int Count { get; }
