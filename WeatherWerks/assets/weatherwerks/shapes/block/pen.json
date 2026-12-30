@@ -1,0 +1,148 @@
+{
+ "editor": {
+  "allAngles": true
+ },
+ "textureWidth": 16,
+ "textureHeight": 16,
+ "textures": {},
+ "elements": [
+  {
+   "name": "arm",
+   "from": [
+    12.9,
+    -0.12,
+    1.6
+   ],
+   "to": [
+    14.0,
+    0.12,
+    1.85
+   ],
+   "faces": {
+    "north": {
+     "texture": "#metal",
+     "uv": [
+      0,
+      0,
+      1.1,
+      0.24
+     ]
+    },
+    "south": {
+     "texture": "#metal",
+     "uv": [
+      0,
+      0,
+      1.1,
+      0.24
+     ]
+    },
+    "east": {
+     "texture": "#metal",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.24
+     ]
+    },
+    "west": {
+     "texture": "#metal",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.24
+     ]
+    },
+    "up": {
+     "texture": "#metal",
+     "uv": [
+      0,
+      0,
+      1.1,
+      0.25
+     ]
+    },
+    "down": {
+     "texture": "#metal",
+     "uv": [
+      0,
+      0,
+      1.1,
+      0.25
+     ]
+    }
+   }
+  },
+  {
+   "name": "tip",
+   "from": [
+    12.9,
+    -0.1,
+    1.35
+   ],
+   "to": [
+    13.15,
+    0.1,
+    1.6
+   ],
+   "faces": {
+    "north": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.2
+     ]
+    },
+    "south": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.2
+     ]
+    },
+    "east": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.2
+     ]
+    },
+    "west": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.2
+     ]
+    },
+    "up": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.25
+     ]
+    },
+    "down": {
+     "texture": "#red",
+     "uv": [
+      0,
+      0,
+      0.25,
+      0.25
+     ]
+    }
+   }
+  }
+ ]
+}

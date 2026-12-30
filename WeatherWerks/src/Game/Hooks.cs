@@ -25,7 +25,7 @@ namespace WeatherWerks
             // Server and client of one player start and stop on threads of their own.
             lock (Id) {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
-            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(OneAtATime), typeof(NewLand.Read));
+            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(Force.Push), typeof(Force.Often), typeof(Force.Chill), typeof(OneAtATime), typeof(NewLand.Read));
             if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo), typeof(Streaks), typeof(Drops), typeof(Snow)); }
             }
         }
@@ -85,7 +85,7 @@ namespace WeatherWerks
             static void Postfix(BEBehaviorWindmillRotor __instance)
             {
                 if (Weather.Of(__instance.Api) == null || wind(__instance) <= 0 || front(__instance) is not { } f) return; var p = __instance.Blockentity.Pos; var w = __instance.Api.World.BlockAccessor.GetWindSpeedAt(new Vec3d(p.X + .5, p.InternalY + .5, p.Z + .5));
-                wind(__instance) = Math.Abs(w.X * f.Normali.X + w.Z * f.Normali.Z);
+                wind(__instance) = Math.Abs(w.X * f.Normali.X + w.Z * f.Normali.Z); Force.Sails(__instance, wind(__instance));
             }
         }
 

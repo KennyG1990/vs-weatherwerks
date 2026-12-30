@@ -24,13 +24,13 @@ public sealed partial class Robot
     void Hang(string[] a)
     {
         int x = (int)Spawn.X + 20, z = (int)Spawn.Z, y = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)) + 4; int wall = Block("game:planks-oak-ud"); IPlayer who = null;
-        foreach (string s in new[] { "barometer", "thermometer", "hygrometer" }) foreach (var face in BlockFacing.HORIZONTALS)
+        foreach (string s in new[] { "barometer", "barograph", "thermometer", "hygrometer" }) foreach (var face in BlockFacing.HORIZONTALS)
         {
             var on = new BlockPos(x, y, z, 0); World.SetBlock(wall, on); var at = on.AddCopy(face); var b = sapi.World.GetBlock(new AssetLocation("weatherwerks", s + "-north")); string why = ""; bool put = b.TryPlaceBlock(sapi.World, who, new ItemStack(b), new BlockSelection { Position = at.Copy(), Face = face, HitPosition = new Vec3d(.5, .5, .5) }, ref why);
             var there = World.GetBlock(at); bool hangs = put && there.FirstCodePart() == s && there.LastCodePart() == face.Opposite.Code; World.SetBlock(wall, at.DownCopy()); World.SetBlock(0, at.DownCopy()); World.GetBlock(at).OnNeighbourBlockChange(sapi.World, at, at.DownCopy()); bool stays = World.GetBlock(at).Id == there.Id; World.SetBlock(0, on); World.GetBlock(at).OnNeighbourBlockChange(sapi.World, at, on); bool falls = World.GetBlock(at).Id == 0;
             Check(hangs && stays && falls, $"{s} on the {face.Code} side of a wall: put up {put} {why} as {there.Code.Path}, stays when what is below goes {stays}, comes down with the wall {falls}"); World.SetBlock(0, at);
         }
-        foreach (string s in new[] { "windvane", "windsock" })
+        foreach (string s in new[] { "windvane", "windsock", "raingauge" })
         {
             var at = new BlockPos(x, y, z, 0); World.SetBlock(0, at); World.SetBlock(0, at.DownCopy()); var b = sapi.World.GetBlock(new AssetLocation("weatherwerks", s)); string why = ""; bool inAir = b.TryPlaceBlock(sapi.World, who, new ItemStack(b), new BlockSelection { Position = at.Copy(), Face = BlockFacing.UP, HitPosition = new Vec3d() }, ref why);
             World.SetBlock(wall, at.DownCopy()); bool put = b.TryPlaceBlock(sapi.World, who, new ItemStack(b), new BlockSelection { Position = at.Copy(), Face = BlockFacing.UP, HitPosition = new Vec3d() }, ref why); World.SetBlock(0, at.DownCopy()); World.GetBlock(at).OnNeighbourBlockChange(sapi.World, at, at.DownCopy()); Check(!inAir && put && World.GetBlock(at).Id == 0, $"{s} stands on a post {put} {why} and not in the air {!inAir}, and comes down with the post {World.GetBlock(at).Id == 0}");
@@ -40,7 +40,7 @@ public sealed partial class Robot
     /// <summary>One of each instrument, a night of play, and the world is saved with them.</summary>
     void Leave(string[] a)
     {
-        int x = (int)Spawn.X, z = (int)Spawn.Z, y = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)) + 1, i = 0; foreach (string code in new[] { "barometer-north", "thermometer-north", "hygrometer-north", "windvane", "windsock" }) { var b = sapi.World.GetBlock(new AssetLocation("weatherwerks", code)); Check(b != null, code + " is there"); if (b != null) World.SetBlock(b.Id, new BlockPos(x + i++, y, z, 0)); }
-        sapi.World.Calendar.Add(14); Check(sapi.World.GridRecipes.Count(r => r.Output?.ResolvedItemStack?.Collectible?.Code.Domain == "weatherwerks") >= 5, "each has its recipe");
+        int x = (int)Spawn.X, z = (int)Spawn.Z, y = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)) + 1, i = 0; foreach (string code in new[] { "barometer-north", "thermometer-north", "hygrometer-north", "windvane", "windsock", "barograph-north", "raingauge" }) { var b = sapi.World.GetBlock(new AssetLocation("weatherwerks", code)); Check(b != null, code + " is there"); if (b != null) World.SetBlock(b.Id, new BlockPos(x + i++, y, z, 0)); }
+        sapi.World.Calendar.Add(14); Check(sapi.World.GridRecipes.Count(r => r.Output?.ResolvedItemStack?.Collectible?.Code.Domain == "weatherwerks") >= 7, "each has its recipe");
     }
 }

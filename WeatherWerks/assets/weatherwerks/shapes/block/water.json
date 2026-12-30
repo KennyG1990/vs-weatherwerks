@@ -1,0 +1,79 @@
+{
+ "editor": {
+  "allAngles": true
+ },
+ "textureWidth": 16,
+ "textureHeight": 16,
+ "textures": {},
+ "elements": [
+  {
+   "name": "water",
+   "from": [
+    6.8,
+    1.05,
+    6.8
+   ],
+   "to": [
+    9.2,
+    2.05,
+    9.2
+   ],
+   "faces": {
+    "north": {
+     "texture": "#water",
+     "uv": [
+      0,
+      0,
+      2.4,
+      1.0
+     ]
+    },
+    "south": {
+     "texture": "#water",
+     "uv": [
+      0,
+      0,
+      2.4,
+      1.0
+     ]
+    },
+    "east": {
+     "texture": "#water",
+     "uv": [
+      0,
+      0,
+      2.4,
+      1.0
+     ]
+    },
+    "west": {
+     "texture": "#water",
+     "uv": [
+      0,
+      0,
+      2.4,
+      1.0
+     ]
+    },
+    "up": {
+     "texture": "#water",
+     "uv": [
+      0,
+      0,
+      2.4,
+      2.4
+     ]
+    },
+    "down": {
+     "texture": "#water",
+     "uv": [
+      0,
+      0,
+      2.4,
+      2.4
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -62,6 +62,22 @@ static partial class Program
         Check(all > 20 && good >= .9 * all, $"the glass falls before the rain of a front in {good} of {all} passages, for {hours / Math.Max(1, all):0.0} hours on average");
     }
 
+    /// <summary>How often the wind over open land is strong enough to take something. A storm has to be an event, not every week's weather.</summary>
+    static void Gales()
+    {
+        foreach (double deg in new[] { 12.0, 30, 45, 57, 66 })
+        {
+            const int worlds = 40; var n = new int[3]; var most = 0.0; object gate = new(); double[] from = { 24, 34, 48 };
+            Parallel.For(0, worlds, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
+            {
+                var sky = new Sky(World(900 + k)); double z = At(sky.Globe, deg), top = 0; var mine = new int[3]; var last = new[] { -9.0, -9, -9 };
+                for (double t = 500; t < 608; t += 1 / 24.0) { var m = sky.At(Mid, z, t); sky.Wind(m, t, 2, 0, out double e, out double s); double v = Math.Sqrt(e * e + s * s) * 1.4 * sky.Gust(m, Mid, z, t, 2); top = Math.Max(top, v); for (int i = 0; i < 3; i++) if (v > from[i]) { if (t - last[i] > .5) mine[i]++; last[i] = t; } }
+                lock (gate) { for (int i = 0; i < 3; i++) n[i] += mine[i]; most = Math.Max(most, top); }
+            });
+            Check(n[0] <= 14 * worlds && n[1] <= 2 * worlds && n[2] <= .15 * worlds && most < 60, $"{deg:0} degrees, open land, a year: {n[0] / (double)worlds:0.0} storms with gusts over 24 m/s (crops), {n[1] / (double)worlds:0.0} over 34 (hay, sails), {n[2] / (double)worlds:0.00} over 48 (glass), strongest {most:0}");
+        }
+    }
+
     static void Cost()
     {
         var sky = new Sky(World()); var g = new Ground(); double sum = 0; void Time(string what, int n, double most, Action<int> f) { for (int i = 0; i < 20000; i++) f(i); double ns = 1e9; for (int k = 0; k < 6; k++) { var w = Stopwatch.StartNew(); for (int i = k * n / 6; i < (k + 1) * n / 6; i++) f(i); ns = Math.Min(ns, w.Elapsed.TotalMilliseconds * 1e6 / (n / 6)); }          // the best of six, because other programs run as well

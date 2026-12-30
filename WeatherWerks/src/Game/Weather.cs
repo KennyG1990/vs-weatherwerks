@@ -22,18 +22,22 @@ namespace WeatherWerks
         public double Now => calendar.TotalDays;
         /// <summary>On the server only.</summary>
         internal SnowRecord Snow; readonly LandMap land; readonly Storms storms;
+        /// <summary>What a storm does to things. On the server only.</summary>
+        public readonly Force Force;
         /// <summary>Milliseconds that the record of the snow has taken so far, on a thread of its own.</summary>
         public double Beside => Snow?.Beside ?? 0;
+        /// <summary>The map of the land around has arrived, or there is none to wait for.</summary>
+        public bool HasLand => land == null || land.Known > 0;
         /// <summary>Waits until the record of the snow is as far as it can get now.</summary>
         public void Settle() => Snow?.Settle();
-        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); }
+        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
             Api = api; Game = game; calendar = api.World.Calendar; Sea = api.World.SeaLevel; var config = api.World.Config;
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
-            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); }
+            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); Force = new Force(server, this); }
             Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News);
         }
 
@@ -93,6 +97,14 @@ namespace WeatherWerks
         {
             double days = Now, above = y - Math.Max(Sea, Api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)); if (above <= 0) return 0; ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w);
             return Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above) / Sky.GameWind;
+        }
+        static readonly int[] upwind = { 2, 4, 7, 11, 17, 26 };
+        /// <summary>How much of the wind gets to somebody or something here, 0 to 1: less under a roof, and less behind a wall, a wood or a hill, up to ten times as far away as it is high.</summary>
+        public double Shelter(double x, double y, double z)
+        {
+            var a = Api.World.BlockAccessor; double left = a.GetRainMapHeightAt((int)x, (int)z) > y + 1.2 ? .3 : 1, hide = 0; Wind(x, y + 1, z, out double e, out double s); double v = Math.Sqrt(e * e + s * s); if (v < .05) return left; e /= v; s /= v;
+            foreach (int far in upwind) { double high = a.GetRainMapHeightAt((int)(x - e * far), (int)(z - s * far)) + 1 - y; if (high > .5) hide = Math.Max(hide, Sums.Clamp01((10 * high / far - 1) / 4)); }
+            return left * (1 - .8 * hide);
         }
         public double Strength(double x, double y, double z) { Wind(x, y, z, out double e, out double s); return Math.Sqrt(e * e + s * s); }
     }

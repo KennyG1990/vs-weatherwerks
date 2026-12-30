@@ -24,6 +24,13 @@ namespace WeatherWerks.Air
         /// <summary>Relative humidity, 0 to 1, from the degrees between temperature and dew point.</summary>
         public static double Humidity(double celsius, double gap) => Full(celsius - gap) / Full(celsius);
 
+        /// <summary>How cold air of this temperature feels on the skin in a wind, by the table that weather services publish for frost and up to 10 degrees. Above that the difference fades, and at 33 degrees, as warm as skin, wind takes nothing.</summary>
+        public static double Feels(double celsius, double wind)
+        {
+            double kmh = wind * 3.6; if (kmh < 5 || celsius >= 33) return celsius; double at = Math.Min(celsius, 10), v = Math.Pow(Math.Min(kmh, 200), .16), feels = Math.Min(at, 13.12 + .6215 * at - 11.37 * v + .3965 * at * v);
+            return celsius - (at - feels) * (celsius > 10 ? (33 - celsius) / 23 : 1);
+        }
+
         /// <summary>A parcel of air that rises cools by a degree in about 125 metres more than its dew point does. There the cloud begins. In blocks above the ground.</summary>
         public static double Base(double gap) => gap * 125 / MetresUp;
         /// <summary>Where the clouds of the whole sky begin, in blocks above the land around: 1000 metres is the lowest, as under most rain. A cloud further down is fog, and that has its own rule.</summary>

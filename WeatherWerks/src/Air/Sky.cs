@@ -113,7 +113,8 @@ namespace WeatherWerks.Air
             double turn = 1.4584e-4 * Math.Sin(Math.Abs(m.Degrees.V) * Math.PI / 180) * Globe.Half(m.Degrees), few = Math.Exp(-up / 350), drag = Mix(8.5e-5, 3e-5, water) * few + 1.5e-5 * (1 - Math.Min(1, Math.Abs(turn) / 5e-5));
             double by = (1 - Mix(.4, .22, water) * Math.Exp(-up / 250)) / (turn * turn + drag * drag + 4e-10);
             east = (turn * gz - drag * gx) * by; south = -(turn * gx + drag * gz) * by;
-            double most = 1 / Math.Sqrt(1 + (east * east + south * south) / 4900); east *= most; south *= most; if (m.SpinX == 0 && m.SpinZ == 0) return;
+            // Round a deep low the air goes in a tight curve, and that takes from the wind. The worst winter storms have 30 metres a second over land and 42 over the sea.
+            double lid = Mix(30, 42, water); lid += (70 - lid) * Math.Min(1, up / 1500); double sq = (east * east + south * south) / (lid * lid), most = 1 / Math.Sqrt(Math.Sqrt(1 + sq * sq)); east *= most; south *= most; if (m.SpinX == 0 && m.SpinZ == 0) return;
             // Around a typhoon the wind leans in towards the middle near the ground. Rough land holds it back, high up it dies away.
             double low = Math.Exp(-up / 350), lean = .4 * low, k2 = (1 - Mix(.34, .02, water) * low) * (1 - .8 * Step(up, 3000, 14000)), side = Globe.Half(m.Degrees), c = Math.Cos(lean) * k2, l = Math.Sin(lean) * k2 * side; east += m.SpinX * c + m.SpinZ * l; south += m.SpinZ * c - m.SpinX * l;
         }

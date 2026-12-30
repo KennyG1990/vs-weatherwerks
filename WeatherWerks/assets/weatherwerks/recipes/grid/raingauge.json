@@ -1,0 +1,33 @@
+{
+ "ingredientPattern": "C,G,W",
+ "width": 1,
+ "height": 3,
+ "ingredients": {
+  "C": {
+   "type": "item",
+   "code": "game:metalnailsandstrips-*",
+   "quantity": 1,
+   "allowedVariants": [
+    "copper",
+    "brass",
+    "tinbronze",
+    "bismuthbronze",
+    "blackbronze"
+   ]
+  },
+  "G": {
+   "type": "block",
+   "code": "game:glass-*",
+   "quantity": 1
+  },
+  "W": {
+   "type": "item",
+   "code": "game:plank-*",
+   "quantity": 1
+  }
+ },
+ "output": {
+  "type": "block",
+  "code": "raingauge"
+ }
+}

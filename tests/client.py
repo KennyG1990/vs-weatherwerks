@@ -43,7 +43,7 @@ def tools():
     do(".wtread", "can be read", 10); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); shot("tools-high-0", 0, 0, 1); shot("tools-high-180", 180, 0, 1); do(".wtread", "can be read", 10); do(".wtwords", "WORDS", 10)
 def book():
     for page in ("air", "wind", "fronts", "clouds", "land", "climate", "instruments"): do(f".wtpage weatherwerks-{page}", "PAGE", 20); time.sleep(3 if page == "air" else 1); cb1.save_shot_fast(shots / f"book-{page}.png")
-    [(do(f".wtpage block-weatherwerks:{b}", "PAGE", 20), time.sleep(1), cb1.save_shot_fast(shots / f"book-{b}.png")) for b in ("barometer-north", "thermometer-north", "hygrometer-north", "windvane", "windsock")]; do(".wtclose"); time.sleep(1)
+    [(do(f".wtpage block-weatherwerks:{b}", "PAGE", 20), time.sleep(1), cb1.save_shot_fast(shots / f"book-{b}.png")) for b in ("barometer-north", "thermometer-north", "hygrometer-north", "windvane", "windsock", "barograph-north", "raingauge")]; do(".wtclose"); time.sleep(1)
 def winds():
     """A gale of one strength from four sides: clouds, plants and water."""
     do("/wt calm"); do("/wt stand", "DONE"); do("/time set 12:00")

@@ -1,0 +1,127 @@
+{
+ "code": "raingauge",
+ "class": "WeatherWerksInstrument",
+ "entityClass": "WeatherWerksInstrument",
+ "attributes": {
+  "instrument": "raingauge",
+  "handbook": {},
+  "reinforcable": true
+ },
+ "textures": {
+  "wood": {
+   "base": "game:block/wood/planks/oak1"
+  },
+  "metal": {
+   "base": "game:block/metal/plate/copper"
+  },
+  "glass": {
+   "base": "game:block/glass/quartz"
+  },
+  "dark": {
+   "base": "game:block/black"
+  },
+  "water": {
+   "base": "game:block/cloth/linen/blue"
+  }
+ },
+ "blockmaterial": "Metal",
+ "replaceable": 900,
+ "resistance": 1,
+ "maxstacksize": 8,
+ "lightAbsorption": 0,
+ "sidesolid": {
+  "all": false
+ },
+ "sideopaque": {
+  "all": false
+ },
+ "sideao": {
+  "all": false
+ },
+ "drawtype": "json",
+ "sounds": {
+  "hit": "game:block/planks",
+  "break": "game:block/planks",
+  "place": "game:block/planks",
+  "walk": "game:walk/wood"
+ },
+ "guiTransform": {
+  "rotation": {
+   "x": -20,
+   "y": 20,
+   "z": 0
+  },
+  "origin": {
+   "x": 0.5,
+   "y": 0.5,
+   "z": 0.5
+  },
+  "scale": 1.8
+ },
+ "tpHandTransform": {
+  "translation": {
+   "x": -0.9,
+   "y": -0.6,
+   "z": -0.6
+  },
+  "rotation": {
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "scale": 0.5
+ },
+ "groundTransform": {
+  "translation": {
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "rotation": {
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "origin": {
+   "x": 0.5,
+   "y": 0,
+   "z": 0.5
+  },
+  "scale": 2.6
+ },
+ "shape": {
+  "base": "block/raingauge"
+ },
+ "behaviors": [],
+ "selectionBoxes": [
+  {
+   "x1": 0.31,
+   "y1": 0,
+   "z1": 0.31,
+   "x2": 0.69,
+   "y2": 0.78,
+   "z2": 0.69
+  }
+ ],
+ "collisionBoxes": [
+  {
+   "x1": 0.35,
+   "y1": 0,
+   "z1": 0.35,
+   "x2": 0.65,
+   "y2": 0.7,
+   "z2": 0.65
+  }
+ ],
+ "creativeinventory": {
+  "general": [
+   "*"
+  ],
+  "decorative": [
+   "*"
+  ],
+  "weatherwerks": [
+   "*"
+  ]
+ }
+}

@@ -29,7 +29,7 @@ public sealed partial class Robot
         Command("wtread", _ =>
         {
             var at = api.World.Player.Entity.Pos.AsBlockPos; int n = 0; api.World.BlockAccessor.WalkBlocks(at.AddCopy(-8, -4, -8), at.AddCopy(8, 6, 8), (b, x, y, z) => { if (b is not BlockInstrument) return; n++; var p = new BlockPos(x, y, z, 0); Tell(null, $"READS {b.Code.Path}: {b.GetPlacedBlockName(api.World, p)}: {b.GetPlacedBlockInfo(api.World, p, api.World.Player).Trim().Replace("\n", " | ").Replace("\r", "")}"); });
-            Tell(n == 5, $"{n} instruments can be read");
+            Tell(n == 7, $"{n} instruments can be read");
         });
         // The same strength from four sides moves plants and water by the same numbers, and plants lean to where the wind goes.
         Command("wtsway", _ => { var u = api.Render.ShaderUniforms; var v = GlobalConstants.CurrentSurfaceWindSpeedClient; Tell(null, $"SWAY strength {N(u.WindSpeed, "0.00")} water {N(u.WaterWaveIntensity, "0.00")}, wind {N(v.X, "0.00")} east {N(v.Z, "0.00")} south, plants lean {N(SkyView.Now.LeanX, "0.00")} east {N(SkyView.Now.LeanZ, "0.00")} south, fog {N(u.FlagFogDensity, "0.000")} light {N(u.DropShadowIntensity, "0.00")}"); });

@@ -43,6 +43,7 @@ namespace WeatherWerks
                 int at = (az & 31) * Side + (ax & 31); top += p.Top[at] * k; water += p.Water[at] * .01 * k;
             }
         }
+        public int Known => parts.Count;
         public virtual void Dispose() { }
         static LandPiece Pack(long key, Part p) { var b = new byte[p.Top.Length * 2]; Buffer.BlockCopy(p.Top, 0, b, 0, b.Length); return new LandPiece { Key = key, Top = b, Water = p.Water }; }
 

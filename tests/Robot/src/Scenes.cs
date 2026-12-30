@@ -10,6 +10,7 @@ public sealed partial class Robot
     {
         var p = sapi.World.AllOnlinePlayers[0].Entity.Pos; int x = (int)p.X, y = (int)p.Y, z = (int)p.Z, w = Block("game:planks-oak-ud"); for (int i = -3; i <= 3; i++) { World.SetBlock(w, new BlockPos(x + i, y - 1, z - 3, 0)); if (Math.Abs(i) < 2) for (int j = 0; j < 3; j++) World.SetBlock(w, new BlockPos(x + i, y + j, z - 3, 0)); }
         int k = -1; foreach (string s in new[] { "barometer", "thermometer", "hygrometer" }) { World.SetBlock(Block($"weatherwerks:{s}-north"), new BlockPos(x + k, y + 1, z - 2, 0)); k++; }
+        World.SetBlock(Block("weatherwerks:barograph-north"), new BlockPos(x, y, z - 2, 0)); World.SetBlock(Block("weatherwerks:raingauge"), new BlockPos(x + 2, y, z - 3, 0));
         World.SetBlock(Block("weatherwerks:windvane"), new BlockPos(x - 3, y, z - 3, 0)); World.SetBlock(Block("weatherwerks:windsock"), new BlockPos(x + 3, y, z - 3, 0)); Say("on show");
     }
     /// <summary>To a latitude, so many blocks east: goto lat east. Waits for the land there.</summary>
@@ -62,6 +63,6 @@ public sealed partial class Robot
             var slots = Enumerable.Range(0, 9).Select(i => (ItemSlot)new DummySlot()).ToArray(); for (int y = 0; y < r.Height; y++) for (int x = 0; x < r.Width; x++) { var want = r.ResolvedIngredients[y * r.Width + x]; if (want == null) continue; var c = want.ResolvedItemStack?.Collectible ?? sapi.World.Collectibles.FirstOrDefault(q => q.Code != null && q.ItemClass == want.Type && WildcardUtil.Match(want.Code, q.Code, want.AllowedVariants)); if (c != null) slots[y * 3 + x].Itemstack = new ItemStack(c, want.Quantity); }
             if (r.Matches(who, sapi.World, slots, 3)) made.Add(r.Output.ResolvedItemStack.Collectible.FirstCodePart());
         }
-        Check(made.Count == 5, "can be made in the crafting grid: " + string.Join(", ", made));
+        Check(made.Count == 7, "can be made in the crafting grid: " + string.Join(", ", made));
     }
 }
