@@ -26,12 +26,12 @@ namespace WeatherWerks
 
         /// <summary>For other mods on the player's computer that draw a sky of their own, without a reference to this one: api.ObjectCache["weatherwerks.sky"] is a System.Func&lt;double, double, float[], bool&gt;.</summary>
         public const string Shared = "weatherwerks.sky";
-        /// <summary>The sky over a place (x and z in blocks) now. Fills in, as far as the list is long: closed deck, high veil, heaps, tower, rain or snow, thunder (each 0 to 1), blocks above the sea where the clouds begin, and the wind up there in blocks a second as clouds drift, east and south. This order stays as it is, anything new comes at the end. From any thread. A question costs about two millionths of a second.</summary>
+        /// <summary>The sky over a place (x and z in blocks) now. Fills in, as far as the list is long: closed deck, high veil, heaps, tower, rain or snow, thunder (each 0 to 1), blocks above the sea where the clouds begin, the wind up there in blocks a second as clouds drift, east and south, three places kept for haze and fog and 0 until then, and blocks above the sea that the tallest cloud here reaches. This order stays as it is, anything new comes at the end. From any thread. A question costs about two millionths of a second.</summary>
         bool Over(double x, double z, float[] into)
         {
             if (into == null) return false; double days = weather.Now, w = RainOf(x, z); var m = Sky.At(x, z, days); var g = Sky.Under(m, x, z, days); var c = Sky.Clouds(m, x, z, days, w, g); if (weather.Game.OverridePrecipitation is { } order) Sky.Ordered(ref c, order);
             double at = Math.Max(0, g.Top) + Sky.Ceiling(Sky.Gap(m, days, w, c.Wet, c.Shade, g)); Sky.Wind(m, days, at, 0, out double e, out double s); double k = Drifting;
-            for (int i = 0; i < into.Length; i++) into[i] = (float)(i switch { 0 => c.Deck, 1 => c.Veil, 2 => c.Heaps, 3 => c.Tower, 4 => c.Rain, 5 => c.Thunder, 6 => at, 7 => e * k, 8 => s * k, _ => 0 }); return true;
+            for (int i = 0; i < into.Length; i++) into[i] = (float)(i switch { 0 => c.Deck, 1 => c.Veil, 2 => c.Heaps, 3 => c.Tower, 4 => c.Rain, 5 => c.Thunder, 6 => at, 7 => e * k, 8 => s * k, 12 => at + Sky.Tall(c), _ => 0 }); return true;
         }
         /// <summary>Metres a second of wind in blocks a second on the map.</summary>
         double Drifting => 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay);

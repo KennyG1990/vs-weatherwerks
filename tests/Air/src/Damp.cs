@@ -22,5 +22,11 @@ static partial class Program
         double At(Mass m) => sky.Spread(m, 60, .5, -.5); double plain = At(new Mass { Degrees = 45 }), warm = At(new Mass { Degrees = 45, Tropical = 1 }), cold = At(new Mass { Degrees = 45, Polar = 1 }), high = At(new Mass { Degrees = 45, Sinking = 1 });
         Check(warm < plain && plain < cold && plain < high, $"degrees between temperature and dew point: {warm:0.0} in warm sea air, {plain:0.0} as usual, {cold:0.0} behind a cold front, {high:0.0} in a high");
         Check(Math.Abs(Sky.Full(20) - 2339) < 15 && Math.Abs(Sky.Full(0) - 611) < 2, $"full air holds {Sky.Full(20):0} Pa of water at 20 degrees, tables say 2339"); Check(Math.Abs(Sky.Base(10) * 25 - 1250) < 1, "10 degrees between them put the cloud at 1250 m");
+        // How high the clouds are said to reach is how high the tallest tile is drawn. Single tiles are a little rough, so a third is allowed.
+        string tall = ""; bool same = true; foreach (var (name, c, from, to) in new[] { ("no cloud", new Cover(), 0, 1), ("a fair day", new Cover { Heaps = .55 }, 35, 90), ("steady rain", new Cover { Deck = 1, Rain = .9 }, 95, 160), ("a thunderstorm", new Cover { Tower = 1, Deck = .4, Rain = .8 }, 290, 410) })
+        {
+            double drawn = 0; for (int i = 0; i < 60; i++) for (int j = 0; j < 60; j++) drawn = Math.Max(drawn, sky.Look(c, i, j).Tall); double said = Sky.Tall(c); same &= said >= from && said <= to && Math.Abs(said - drawn) < 1 + .35 * drawn; tall += $" {name} {said:0} and {drawn:0},";
+        }
+        Check(same, $"blocks from the lower edge of the clouds to the top, as said and as drawn:{tall.TrimEnd(',')}");
     }
 }
