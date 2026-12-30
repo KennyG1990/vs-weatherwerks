@@ -102,6 +102,8 @@ What stands in the lee, under a roof, is reinforced or belongs to a trader stays
 
 **Too rough for you?** When you create or edit the world, set **What a storm tears down** to Nothing, Plants, Light things or Everything.
 
+**Snow too deep?** Set **How deep snow gets** to Thin, and it stops at three layers.
+
 **Typhoons need a sea.** A world with the usual settings has hardly any, so it has no typhoons. Give it oceans when you create it. Tornadoes need only a warm plain.
 
 ---

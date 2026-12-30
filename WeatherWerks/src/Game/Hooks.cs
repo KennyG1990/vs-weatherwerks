@@ -25,7 +25,7 @@ namespace WeatherWerks
             // Server and client of one player start and stop on threads of their own.
             lock (Id) {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
-            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Hail), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(Torn), typeof(Force.Push), typeof(Force.Often), typeof(Force.Chill), typeof(OneAtATime), typeof(NewLand.Read));
+            if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Hail), typeof(Warmth), typeof(Regions), typeof(Deeper), typeof(Mill), typeof(Torn), typeof(Force.Push), typeof(Force.Often), typeof(Force.Chill), typeof(OneAtATime), typeof(NewLand.Read));
             if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo), typeof(Streaks), typeof(Drops), typeof(Snow)); }
             }
         }
@@ -80,6 +80,9 @@ namespace WeatherWerks
 
         /// <summary>Five times a second the game goes through every region that is loaded and rolls its weather. Only the record of the snow is left of that.</summary>
         [HarmonyPatch(typeof(WeatherSystemServer), "OnServerGameTick")] static class Regions { static bool Prefix() { if (Weather.Server?.Snow == null) return true; Weather.Server.Snow.Tick(); return false; } }
+
+        /// <summary>Before the game looks up the heights of snow that it lays, it gets the four that are missing.</summary>
+        [HarmonyPatch(typeof(WeatherSystemConfig), "Init")] static class Deeper { static void Prefix(WeatherSystemConfig __instance, IWorldAccessor world) { if (world.Side == EnumAppSide.Server) __instance.SnowLayerBlockCodes = SnowRecord.Heights(world, __instance.SnowLayerBlockCodes); } }
 
         /// <summary>The map generator writes its odds for the landforms into a list that all of its layers share. The coarse map asks the same question from another thread, so they take turns.</summary>
         [HarmonyPatch(typeof(NoiseLandforms), nameof(NoiseLandforms.GetParentLandformIndexAt))] static class OneAtATime
