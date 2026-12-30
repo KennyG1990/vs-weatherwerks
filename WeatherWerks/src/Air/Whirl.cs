@@ -76,5 +76,7 @@ namespace WeatherWerks.Air
         public double Veil, Sheet, Squall;
         /// <summary>Warm moist air between the fronts, and cold air behind them, 0 to 1.</summary>
         public double Tropical, Polar;
+        /// <summary>The wind around a typhoon in the open, metres a second to the east and south. Its pressure makes no other wind: so close to the middle the turning of the air itself holds against it.</summary>
+        public double SpinX, SpinZ;
     }
 }

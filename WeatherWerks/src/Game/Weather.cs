@@ -34,7 +34,7 @@ namespace WeatherWerks
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
             Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); }
-            Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, Forget) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, Forget);
+            Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News);
         }
 
         // ------------------------------------------------------------ what was worked out already
@@ -43,6 +43,8 @@ namespace WeatherWerks
         const int Cells = 512; readonly ThreadLocal<Cell[]> cells = new(() => new Cell[Cells]); int age = 1; float? ordered;
         /// <summary>After somebody changed the weather itself: a trial, or a command.</summary>
         public void Forget() => Interlocked.Increment(ref age);
+
+        void News() { Sky.LandChanged(); Forget(); }
 
         ref Cell At(double x, double z, double days)
         {

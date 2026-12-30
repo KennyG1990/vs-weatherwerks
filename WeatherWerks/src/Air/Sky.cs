@@ -36,7 +36,7 @@ namespace WeatherWerks.Air
             m.Pressure = Through(far, BeltAt, BeltWinter) * winter + Through(far, BeltAt, BeltSummer) * (1 - winter);
         }
 
-        struct Near { public long X, Z, T; public Sky Of; public Whirl[] List; public int Count; }
+        struct Near { public long X, Z, T; public Sky Of; public Whirl[] List; public int Count; public Typhoon[] StormList; public int Storms, StormAge; }
         const int Slots = 64; const double CellSize = 2048, CellTime = .25;
         readonly System.Threading.ThreadLocal<Near[]> cache;
 
@@ -44,7 +44,7 @@ namespace WeatherWerks.Air
         {
             long cx = (long)Math.Floor(x / CellSize), cz = (long)Math.Floor(z / CellSize), ct = (long)Math.Floor(t / CellTime);
             ref Near n = ref cache.Value[(int)((ulong)(cx * 73856093 ^ cz * 19349663 ^ ct * 83492791) % Slots)];
-            if (n.List == null || n.X != cx || n.Z != cz || n.T != ct) { n.X = cx; n.Z = cz; n.T = ct; n.List ??= new Whirl[24]; Gather(ref n, (cx + .5) * CellSize, (cz + .5) * CellSize, (ct + .5) * CellTime); }
+            if (n.List == null || n.X != cx || n.Z != cz || n.T != ct || n.StormAge != stormAge) { n.X = cx; n.Z = cz; n.T = ct; n.List ??= new Whirl[24]; n.StormList ??= new Typhoon[6]; Gather(ref n, (cx + .5) * CellSize, (cz + .5) * CellSize, (ct + .5) * CellTime); GatherStorms(ref n, (cx + .5) * CellSize, (cz + .5) * CellSize, (ct + .5) * CellTime); }
             return ref n;
         }
 
@@ -85,8 +85,8 @@ namespace WeatherWerks.Air
         public Mass At(double x, double z, double t)
         {
             var m = new Mass { Degrees = Globe.Degrees(z) }; if (NoBelts) m.Pressure = 1013; else Belts(ref m, t);
-            t += Shift; if (Only != null) { foreach (var w in Only) w.AddTo(ref m, x, z, t, Globe.KmPerBlock); return m; }
-            ref var n = ref Around(x, z, t); for (int i = 0; i < n.Count; i++) n.List[i].AddTo(ref m, x, z, t, Globe.KmPerBlock);
+            t += Shift; if (Only != null) { foreach (var w in Only) w.AddTo(ref m, x, z, t, Globe.KmPerBlock); OnlyStorm?.AddTo(ref m, x, z, t, Globe); return m; }
+            ref var n = ref Around(x, z, t); for (int i = 0; i < n.Count; i++) n.List[i].AddTo(ref m, x, z, t, Globe.KmPerBlock); for (int i = 0; i < n.Storms; i++) n.StormList[i].AddTo(ref m, x, z, t, Globe);
             return m;
         }
 
@@ -113,13 +113,15 @@ namespace WeatherWerks.Air
             double turn = 1.4584e-4 * Math.Sin(Math.Abs(m.Degrees.V) * Math.PI / 180) * Globe.Half(m.Degrees), few = Math.Exp(-up / 350), drag = Mix(8.5e-5, 3e-5, water) * few + 1.5e-5 * (1 - Math.Min(1, Math.Abs(turn) / 5e-5));
             double by = (1 - Mix(.4, .22, water) * Math.Exp(-up / 250)) / (turn * turn + drag * drag + 4e-10);
             east = (turn * gz - drag * gx) * by; south = -(turn * gx + drag * gz) * by;
-            double most = 1 / Math.Sqrt(1 + (east * east + south * south) / 4900); east *= most; south *= most;
+            double most = 1 / Math.Sqrt(1 + (east * east + south * south) / 4900); east *= most; south *= most; if (m.SpinX == 0 && m.SpinZ == 0) return;
+            // Around a typhoon the wind leans in towards the middle near the ground. Rough land holds it back, high up it dies away.
+            double low = Math.Exp(-up / 350), lean = .4 * low, k2 = (1 - Mix(.34, .02, water) * low) * (1 - .8 * Step(up, 3000, 14000)), side = Globe.Half(m.Degrees), c = Math.Cos(lean) * k2, l = Math.Sin(lean) * k2 * side; east += m.SpinX * c + m.SpinZ * l; south += m.SpinZ * c - m.SpinX * l;
         }
 
         /// <summary>The wind comes and goes. More so in a squall and in cold air over warm ground, less high up.</summary>
         public double Gust(in Mass m, double x, double z, double t, double above)
         {
-            double clock = t * 2880, rough = (.10 + .13 * m.Polar + .3 * m.Squall) * (.4 + .6 * Math.Exp(-above / 30));
+            double clock = t * 2880, rough = (.10 + .13 * m.Polar + .3 * m.Squall + .004 * Math.Min(35, Math.Abs(m.SpinX) + Math.Abs(m.SpinZ))) * (.4 + .6 * Math.Exp(-above / 30));
             return 1 + rough * (Noise(Globe.Seed ^ 77, clock / 9 + x / 70, z / 70) + .6 * Noise(Globe.Seed ^ 78, clock / 2.7 + x / 25, z / 25));
         }
 

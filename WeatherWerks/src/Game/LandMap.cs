@@ -132,7 +132,7 @@ namespace WeatherWerks
             readonly Dictionary<string, int> asked = new(); long minute;
             void Asked(IServerPlayer who, LandWish wish)
             {
-                var e = who.Entity?.Pos; if (e == null || wish?.Keys == null) return; var keys = wish.Keys.Take(32).Distinct().Where(k => Math.Abs(((int)(uint)k + .5) * Piece - e.X) < 20000 && Math.Abs(((int)(k >> 32) + .5) * Piece - e.Z) < 20000).ToArray(); if (keys.Length == 0) return;
+                var e = who.Entity?.Pos; if (e == null || wish?.Keys == null) return; var keys = wish.Keys.Take(32).Distinct().Where(k => Math.Abs(((int)(uint)k + .5) * Piece - e.X) < 32000 && Math.Abs(((int)(k >> 32) + .5) * Piece - e.Z) < 32000).ToArray(); if (keys.Length == 0) return;
                 long now = api.World.ElapsedMilliseconds / 60000; if (now != minute) { minute = now; asked.Clear(); } asked.TryGetValue(who.PlayerUID, out int had); if (had > 400) return; asked[who.PlayerUID] = had + keys.Length;
                 Task.Run(() => { var all = keys.Select(k => Pack(k, Make(k))).ToArray(); api.Event.EnqueueMainThreadTask(() => { if (who.ConnectionState == EnumClientState.Playing || who.ConnectionState == EnumClientState.Connected) foreach (var p in all) channel.SendPacket(p, who); }, "weatherwerks-land"); });
             }
