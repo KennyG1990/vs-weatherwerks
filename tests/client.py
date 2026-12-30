@@ -2,7 +2,7 @@
 import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = REPO.parent / "vs-live"; sys.path.insert(0, str(REPO / "tools")); sys.dont_write_bytecode = True; import build
-os.environ["VSLIVE_API_PORT"] = "47810"; sys.path.insert(0, str(ROOT / "scripts/harness/hotload8")); import test as h
+os.environ["VSLIVE_API_PORT"] = "47850"; sys.path.insert(0, str(ROOT / "scripts/harness/hotload8")); import test as h
 spec = importlib.util.spec_from_file_location("cb1", ROOT / "scripts/harness/crossbow1/test.py"); cb1 = importlib.util.module_from_spec(spec); spec.loader.exec_module(cb1)
 mods = build.build(robot=True); assert not h.repo_processes("VsLive.Editor", "VsLive.Engine"), "an editor of that repository is already running"
 tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [shutil.copyfile(m, run / "data/Mods" / m.name) for m in [*mods, *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]

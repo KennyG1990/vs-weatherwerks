@@ -22,7 +22,11 @@ namespace WeatherWerks
         public double Now => calendar.TotalDays;
         /// <summary>On the server only.</summary>
         internal SnowRecord Snow; readonly LandMap land; readonly Storms storms;
-        public void Dispose() { land?.Dispose(); storms?.Dispose(); }
+        /// <summary>Milliseconds that the record of the snow has taken so far, on a thread of its own.</summary>
+        public double Beside => Snow?.Beside ?? 0;
+        /// <summary>Waits until the record of the snow is as far as it can get now.</summary>
+        public void Settle() => Snow?.Settle();
+        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
@@ -30,13 +34,13 @@ namespace WeatherWerks
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
             Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); }
-            Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, Forget);
+            Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, Forget) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, Forget);
         }
 
         // ------------------------------------------------------------ what was worked out already
 
         struct Cell { public long X, Z, T; public int Age; public Mass Mass; public Ground Ground; public Cover Cover; public double For, Climate, Shade; }
-        const int Cells = 512; readonly ThreadLocal<Cell[]> cells = new(() => new Cell[Cells]); int age = 1;
+        const int Cells = 512; readonly ThreadLocal<Cell[]> cells = new(() => new Cell[Cells]); int age = 1; float? ordered;
         /// <summary>After somebody changed the weather itself: a trial, or a command.</summary>
         public void Forget() => Interlocked.Increment(ref age);
 
@@ -54,8 +58,9 @@ namespace WeatherWerks
         /// <summary>Clouds, rain and thunder over a place whose climate has so much rain (0 to 1, from the map of the world).</summary>
         public ref readonly Cover Cover(double x, double z, double days, double climateRain)
         {
-            ref Cell c = ref At(x, z, days);
-            if (!(Math.Abs(c.For - climateRain) < .004)) { c.For = climateRain; c.Cover = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, climateRain, c.Ground); }
+            // In steps of a 256th, so that it does not matter who asked first.
+            var order = Game.OverridePrecipitation; if (order != ordered) { ordered = order; Forget(); } ref Cell c = ref At(x, z, days); climateRain = Math.Round(climateRain * 256) / 256;
+            if (c.For != climateRain) { c.For = climateRain; c.Cover = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, climateRain, c.Ground); if (order is { } v) Sky.Ordered(ref c.Cover, v); }
             return ref c.Cover;
         }
 
@@ -65,12 +70,12 @@ namespace WeatherWerks
         // ------------------------------------------------------------ wind
 
         /// <summary>The rain in the climate here, from the map of the world.</summary>
-        double Climate(ref Cell c) { if (double.IsNaN(c.Climate)) c.Climate = Api.World.BlockAccessor.GetClimateAt(new BlockPos((int)(c.X << 4) + 8, Sea, (int)(c.Z << 4) + 8, 0), EnumGetClimateMode.WorldGenValues)?.Rainfall ?? .5; return c.Climate; }
+        double Climate(ref Cell c) { if (double.IsNaN(c.Climate)) { if (Api.World.BlockAccessor.GetClimateAt(new BlockPos((int)(c.X << 4) + 8, Sea, (int)(c.Z << 4) + 8, 0), EnumGetClimateMode.WorldGenValues) is not { } map) return .5; c.Climate = map.Rainfall; } return c.Climate; }
 
         /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south.</summary>
         public void Wind(double x, double y, double z, out double east, out double south)
         {
-            double days = Now, above = Math.Max(0, y - Sea); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, x, z, days, .5, c.Ground).Shade; } else c.Shade = 0;
+            double days = Now, above = Math.Max(0, y - Sea); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, .5, c.Ground).Shade; } else c.Shade = 0;
             Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); double k = Sky.Gust(c.Mass, x, z, days, above) / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
             east *= k; south *= k;
         }

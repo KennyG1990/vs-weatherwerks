@@ -22,11 +22,14 @@ namespace WeatherWerks
         /// <summary>Server and client may live in one process. The first one puts the hooks in, the last one takes them out.</summary>
         public static void In(bool clientSide)
         {
+            // Server and client of one player start and stop on threads of their own.
+            lock (Id) {
             harmony ??= new Harmony(Id); void Put(params Type[] all) { foreach (var t in all) harmony.CreateClassProcessor(t).Patch(); }
             if (users++ == 0) Put(typeof(Wind), typeof(Strength), typeof(Rain), typeof(Warmth), typeof(Regions), typeof(Mill), typeof(OneAtATime), typeof(NewLand.Read));
-            if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo)); }
+            if (clientSide && !client) { client = true; Put(typeof(SwayAll), typeof(Around), typeof(PaintClassic), typeof(PaintFluffy), typeof(DriftClassic), typeof(DriftFluffy), typeof(Lean), typeof(LeanTo), typeof(Snow)); }
+            }
         }
-        public static void Out() { if (--users > 0) return; harmony?.UnpatchAll(Id); harmony = null; client = false; }
+        public static void Out() { lock (Id) { if (--users > 0) return; users = 0; harmony?.UnpatchAll(Id); harmony = null; client = false; } }
 
         /// <summary>Everyone who asks the world for the wind. Changes that the game makes afterwards, in the places of its story, still come on top.</summary>
         [HarmonyPatch(typeof(WeatherSystemBase), "Event_OnGetWindSpeed")] static class Wind
@@ -107,6 +110,17 @@ namespace WeatherWerks
         }
         [HarmonyPatch(typeof(ShaderProgramBase), nameof(ShaderProgramBase.Use))] static class LeanTo
         { static void Postfix(ShaderProgramBase __instance) { if (SkyView.Now is { } v && __instance.uniformLocations.TryGetValue(Lean.Name, out int at) && at >= 0) __instance.Uniform(Lean.Name, v.LeanX, v.LeanZ); } }
+
+        /// <summary>The game lets snow begin on the side the wind comes from, but only for winds to the east and south, the ones it knew. For the others it is moved over here.</summary>
+        [HarmonyPatch(typeof(WeatherSimulationParticles), "SpawnSnowParticles")] static class Snow
+        {
+            static void Prefix(ref IAsyncParticleManager manager, Vec3f ___windSpeed) { if (Weather.Client != null && ___windSpeed != null && (___windSpeed.X < 0 || ___windSpeed.Z < 0)) manager = new Aside { To = manager, X = Math.Max(0, -___windSpeed.X) * 22, Z = Math.Max(0, -___windSpeed.Z) * 22 }; }
+            sealed class Aside : IAsyncParticleManager
+            {
+                public IAsyncParticleManager To; public float X, Z; public IBlockAccessor BlockAccess => To.BlockAccess; public int ParticlesAlive(EnumParticleModel model) => To.ParticlesAlive(model);
+                public int Spawn(IParticlePropertiesProvider p) { if (p is SimpleParticleProperties s) { s.MinPos.Add(X, 0, Z); s.AddPos.Add(X, 0, Z); } return To.Spawn(p); }
+            }
+        }
 
         /// <summary>Haze, light, thunder and the sound of the wind around the player.</summary>
         [HarmonyPatch(typeof(WeatherDataReaderPreLoad), nameof(WeatherDataReaderPreLoad.UpdateAdjacentAndBlendWeatherData))] static class Around

@@ -6,7 +6,7 @@
   "instrument": "thermometer",
   "handbook": {
    "groupBy": [
-    "thermometer-*"
+    "weatherwerks:thermometer-*"
    ]
   },
   "reinforcable": true
@@ -109,6 +109,7 @@
  ],
  "variantgroups": [
   {
+   "code": "side",
    "loadFromProperties": "game:abstract/horizontalorientation"
   }
  ],

@@ -21,15 +21,17 @@ namespace WeatherWerks.Air
             return Math.Clamp(Mix(Mix(Causes(i, j, seas), Causes(i + 1, j, seas), fx), Mix(Causes(i, j + 1, seas), Causes(i + 1, j + 1, seas), fx), fz) + .28 * (was - .45), .01, 1);
         }
 
-        struct Cause { public double I, J, Wet; public Sky Of; }
+        // A number and not the sky itself, so that a world that was left is not kept in memory by a thread that remembers it.
+        static long skies; readonly long number = System.Threading.Interlocked.Increment(ref skies);
+        struct Cause { public double I, J, Wet; public long Of; }
         [ThreadStatic] static Cause[] causes;
         double Causes(double i, double j, bool seas)
         {
-            causes ??= new Cause[1024]; ref var c = ref causes[(int)((ulong)((long)i * 73856093 ^ (long)j * 19349663) % 1024)]; if (c.Of == this && c.I == i && c.J == j) return c.Wet;
-            double x = i * 128, z = j * 128; var deg = Globe.Degrees(z); double far = Math.Abs(deg.V), east = Table(far, UsualAt, UsualEast), down = Table(far, UsualAt, UsualDown) * (deg.V < 0 ? -1 : 1), speed = Math.Sqrt(east * east + down * down) + .01;
+            causes ??= new Cause[1024]; ref var c = ref causes[(int)((ulong)((long)i * 73856093 ^ (long)j * 19349663) % 1024)]; if (c.Of == number && c.I == i && c.J == j) return c.Wet;
+            double x = i * 128, z = j * 128; var deg = Globe.Degrees(z); double far = Math.Abs(deg.V), east = Table(far, UsualAt, UsualEast), down = Table(far, UsualAt, UsualDown) * Globe.Half(deg), speed = Math.Sqrt(east * east + down * down) + .01;
             var g = new Ground(); if (Land != null) { Land.At(x, z, out g.Top, out g.Water); Upwind(ref g, x, z, east / speed, down / speed, Math.Max(speed, 6), 1.6); }
             double wet = Table(far, WetAt, WetIs), sea = seas ? Clamp01(g.Sea * 2.2) : .4;          // half of the way over water is a coast as wet as they come
-            c = new Cause { Of = this, I = i, J = j, Wet = wet * (.8 + .5 * sea) + (.35 + wet) * (.3 * Math.Max(0, g.Climb) - .3 * Math.Max(g.Lee, Math.Max(0, -g.Climb))) }; return c.Wet;
+            c = new Cause { Of = number, I = i, J = j, Wet = wet * (.8 + .5 * sea) + (.35 + wet) * (.3 * Math.Max(0, g.Climb) - .3 * Math.Max(g.Lee, Math.Max(0, -g.Climb))) }; return c.Wet;
         }
     }
 }

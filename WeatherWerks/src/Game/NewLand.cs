@@ -35,10 +35,15 @@ namespace WeatherWerks
 
         public override int[] GenLayer(int x, int z, int sizeX, int sizeZ)
         {
+            bool patient = LandMap.Server.Patient; LandMap.Server.Patient = true; try { return Lay(x, z, sizeX, sizeZ); } finally { LandMap.Server.Patient = patient; }
+        }
+
+        int[] Lay(int x, int z, int sizeX, int sizeZ)
+        {
             var a = own.GenLayer(x, z, sizeX, sizeZ); int rx = (int)Math.Floor((x + sizeX * .5) * px / region), rz = (int)Math.Floor((z + sizeZ * .5) * px / region); made = 0;
             // A world from before 1.22.7 has its regions made again when they grow. They are not new, and nothing in them changes.
             if (existing == Key(rx, rz) || api.WorldManager.GetMapRegion(rx, rz) is { } there && !New(there)) return a;
-            Span<bool> old = stackalloc bool[9]; bool any = false; for (int i = 0; i < 9; i++) if (i != 4 && api.WorldManager.GetMapRegion(rx + i % 3 - 1, rz + i / 3 - 1) is { } n && !New(n)) any = old[i] = true;
+            Span<bool> old = stackalloc bool[9]; bool any = false; for (int i = 0; i < 9; i++) if (i != 4 && Read.Region(api, rx + i % 3 - 1, rz + i / 3 - 1) is { } n && !New(n)) any = old[i] = true;
             for (int j = 0; j < sizeZ; j++) for (int i = 0; i < sizeX; i++)
             {
                 double bx = (x + i + .5) * px, bz = (z + j + .5) * px; ref int c = ref a[j * sizeX + i]; double was = (c >> 8 & 255) / 255.0, real = Math.Min(1, sky.Climate(bx, bz, Math.Min(1, was / wetter), seas) * wetter);
@@ -60,7 +65,17 @@ namespace WeatherWerks
         [HarmonyPatch] internal static class Read
         {
             static MethodBase TargetMethod() => AccessTools.Method(AccessTools.TypeByName("Vintagestory.Server.ServerSystemSupplyChunks"), "TryLoadMapRegion");
-            static void Postfix(object __result, int regionX, int regionZ) => existing = __result == null ? 0 : Key(regionX, regionZ);
+            static object supply; static MethodInfo load;
+            static void Postfix(object __instance, MethodInfo __originalMethod, object __result, int regionX, int regionZ) { supply = __instance; load = __originalMethod; existing = __result == null ? 0 : Key(regionX, regionZ); }
+            public static void Forget() { supply = null; }
+
+            /// <summary>A region that is there already, in memory or still on the disk. One that cannot be read stays as it is.</summary>
+            public static IMapRegion Region(ICoreServerAPI api, int rx, int rz)
+            {
+                if (rx < 0 || rz < 0 || rx >= api.WorldManager.MapSizeX / api.WorldManager.RegionSize || rz >= api.WorldManager.MapSizeZ / api.WorldManager.RegionSize) return null;
+                if (api.WorldManager.GetMapRegion(rx, rz) is { } there) return there; if (supply == null) return null; long was = existing;
+                try { return (IMapRegion)load.Invoke(supply, new object[] { rx, rz }); } catch (TargetInvocationException) { return null; } finally { existing = was; }
+            }
         }
     }
 }

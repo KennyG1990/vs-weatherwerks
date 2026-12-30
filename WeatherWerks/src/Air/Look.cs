@@ -30,6 +30,9 @@ namespace WeatherWerks.Air
             return c;
         }
 
+        /// <summary>Somebody ordered rain or dry weather, from -1 to 1. The sky goes along with it.</summary>
+        public static void Ordered(ref Cover c, double v) { c.Rain = Clamp01(v); c.Deck = Step(v, -.35, .02); c.Tower = c.Thunder = 0; c.Veil *= 1 - c.Deck; c.Heaps *= 1 - c.Deck; c.Wet = v; }
+
         /// <summary>The tile of cloud with this number in the field that drifts with the wind. The same tile keeps its shape while the weather changes it.</summary>
         public Tile Look(in Cover c, double px, double pz)
         {

@@ -8,6 +8,7 @@ using HarmonyLib;
 using ProtoBuf;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
+using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vintagestory.ServerMods;
@@ -28,11 +29,10 @@ namespace WeatherWerks
         protected sealed class Part { public short[] Top = new short[Side * Side]; public byte[] Water = new byte[Side * Side]; }
         protected readonly ConcurrentDictionary<long, Part> parts = new();
         protected static long Key(int px, int pz) => ((long)pz << 32) | (uint)px;
-        [ThreadStatic] static LandMap lastOf; [ThreadStatic] static long lastKey; [ThreadStatic] static Part last;
+        static long maps; readonly long number = System.Threading.Interlocked.Increment(ref maps); [ThreadStatic] static long lastOf, lastKey; [ThreadStatic] static Part last;
         protected abstract Part Missing(long key);
-        protected void Drop() { lastOf = null; }
 
-        Part Get(int px, int pz) { long key = Key(px, pz); if (lastOf == this && lastKey == key) return last; if (!parts.TryGetValue(key, out var p) && (p = Missing(key)) == null) return null; lastOf = this; lastKey = key; return last = p; }
+        Part Get(int px, int pz) { long key = Key(px, pz); if (lastOf == number && lastKey == key) return last; if (!parts.TryGetValue(key, out var p) && (p = Missing(key)) == null) return null; lastOf = number; lastKey = key; return last = p; }
 
         public void At(double x, double z, out double top, out double water)
         {
@@ -50,25 +50,25 @@ namespace WeatherWerks
 
         public sealed class Server : LandMap
         {
-            readonly ICoreServerAPI api; readonly IServerNetworkChannel channel; readonly long listener; readonly object one = new(); readonly HashSet<long> under = new(); readonly int sea, region;
+            readonly ICoreServerAPI api; readonly IServerNetworkChannel channel; readonly long listener; readonly object one = new(); readonly HashSet<long> under = new(); readonly ConcurrentQueue<long> queue = new(); readonly Action news; int working; volatile bool gone, unsure; readonly int sea, region;
             readonly MapLayerBase landforms, ocean, uplift; readonly int landformPx, oceanPx, upliftPx; readonly NormalizedSimplexNoise bumps; readonly float[][] surfaces; readonly float deep;
 
             /// <summary>Nothing for flat worlds, and where another mod makes the land its own way.</summary>
-            public static Server For(ICoreServerAPI api)
+            public static Server For(ICoreServerAPI api, Action news)
             {
                 if (api.WorldManager.SaveGame.WorldType != "standard") return null; var maps = api.ModLoader.GetModSystem<GenMaps>(); var terra = api.ModLoader.GetModSystem<GenTerra>();
-                if (maps?.landformsGen == null || maps.oceanGen == null || maps.upheavelGen == null || terra == null || NoiseLandforms.landforms?.LandFormsByIndex == null) { api.Logger.Warning("[weatherwerks] The map generator is not the game's own. The weather takes the land for flat."); return null; }
-                return new Server(api, maps, terra);
+                if (maps?.landformsGen == null || maps.oceanGen == null || maps.upheavelGen == null || terra == null || AccessTools.Field(typeof(GenTerra), "geoUpheavalNoise")?.GetValue(terra) is not NormalizedSimplexNoise bumps || new object[] { maps.landformsGen, maps.oceanGen, maps.upheavelGen }.Any(l => l.GetType().Assembly != typeof(GenMaps).Assembly) || NoiseLandforms.landforms?.LandFormsByIndex == null) { api.Logger.Warning("[weatherwerks] The map generator is not the game's own. The weather takes the land for flat."); return null; }
+                return new Server(api, maps, bumps, news);
             }
 
-            Server(ICoreServerAPI api, GenMaps maps, GenTerra terra)
+            Server(ICoreServerAPI api, GenMaps maps, NormalizedSimplexNoise bumps, Action news)
             {
-                this.api = api; sea = api.World.SeaLevel; region = api.WorldManager.RegionSize; landforms = Copy(maps.landformsGen); ocean = Copy(maps.oceanGen); uplift = Copy(maps.upheavelGen);
-                landformPx = region / maps.noiseSizeLandform; oceanPx = region / maps.noiseSizeOcean; upliftPx = region / maps.noiseSizeUpheavel; bumps = (NormalizedSimplexNoise)AccessTools.Field(typeof(GenTerra), "geoUpheavalNoise").GetValue(terra);
+                this.api = api; this.bumps = bumps; this.news = news; sea = api.World.SeaLevel; region = api.WorldManager.RegionSize; landforms = Copy(maps.landformsGen); ocean = Copy(maps.oceanGen); uplift = Copy(maps.upheavelGen);
+                landformPx = region / maps.noiseSizeLandform; oceanPx = region / maps.noiseSizeOcean; upliftPx = region / maps.noiseSizeUpheavel;
                 deep = api.WorldManager.MapSizeY / 256 * .33333f; surfaces = NoiseLandforms.landforms.LandFormsByIndex.Select(l => new[] { .38f, .5f, .62f }.Select(q => (float)Math.Max(1, Array.FindLastIndex(l.TerrainYThresholds, v => v <= q))).ToArray()).ToArray();
-                channel = api.Network.GetChannel(Channel).SetMessageHandler<LandWish>(Asked); listener = api.Event.RegisterGameTickListener(Ahead, 2000);
+                channel = api.Network.GetChannel(Channel).SetMessageHandler<LandWish>(Asked); listener = api.Event.RegisterGameTickListener(Ahead, 1000);
             }
-            public override void Dispose() => api.Event.UnregisterGameTickListener(listener);
+            public override void Dispose() { gone = true; api.Event.UnregisterGameTickListener(listener); parts.Clear(); }
 
             static readonly MethodInfo shallow = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
             /// <summary>A layer of the map generator keeps its dice in itself. A copy with its own dice can be asked at any time from any thread, and the one that makes the land never notices.</summary>
@@ -102,18 +102,38 @@ namespace WeatherWerks
                     parts[key] = p; return p;
                 }
             }
-            protected override Part Missing(long key) => Make(key);
+
+            /// <summary>This thread would rather wait for the land than be told that it is flat: where a climate is made of it that stays.</summary>
+            [ThreadStatic] public static bool Patient;
+            /// <summary>The game's own thread never waits. For the moment that it takes to work the piece out, the land there counts as flat.</summary>
+            protected override Part Missing(long key)
+            {
+                if (Patient || Environment.CurrentManagedThreadId != RuntimeEnv.ServerMainThreadId || api.Server.CurrentRunPhase != EnumServerRunPhase.RunGame) return Make(key);
+                unsure = true; Want(key); return null;
+            }
+            /// <summary>From the game's own thread only.</summary>
+            void Want(long key) { if (!under.Add(key)) return; queue.Enqueue(key); if (System.Threading.Interlocked.CompareExchange(ref working, 1, 0) == 0) Task.Run(Work); }
+            void Work()
+            {
+                do
+                {
+                    try { while (!gone && queue.TryDequeue(out long key)) Make(key); } catch (Exception e) { api.Logger.Error("[weatherwerks] The map of the land has a hole."); api.Logger.Error(e); }
+                    if (unsure) { unsure = false; news(); } System.Threading.Interlocked.Exchange(ref working, 0);
+                } while (!gone && !queue.IsEmpty && System.Threading.Interlocked.CompareExchange(ref working, 1, 0) == 0);
+            }
 
             /// <summary>The land around every player is looked up before anybody needs it, beside the game and not in it.</summary>
             void Ahead(float dt)
             {
-                List<long> need = null; foreach (var p in api.World.AllOnlinePlayers) { var e = p.Entity?.Pos; if (e == null) continue; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { long key = Key((int)Math.Floor((e.X + i * 3400) / Piece), (int)Math.Floor((e.Z + j * 3400) / Piece)); if (!parts.ContainsKey(key) && under.Add(key)) (need ??= new()).Add(key); } }
-                if (need != null) Task.Run(() => { foreach (long k in need) Make(k); });
+                foreach (var p in api.World.AllOnlinePlayers) { var e = p.Entity?.Pos; if (e == null) continue; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) Want(Key((int)Math.Floor((e.X + i * 3400) / Piece), (int)Math.Floor((e.Z + j * 3400) / Piece))); }
             }
 
+            /// <summary>What a player asked for in this minute. Nobody needs more than the land around, and that is there after a few questions.</summary>
+            readonly Dictionary<string, int> asked = new(); long minute;
             void Asked(IServerPlayer who, LandWish wish)
             {
-                var e = who.Entity?.Pos; if (e == null || wish?.Keys == null) return; var keys = wish.Keys.Take(32).Where(k => Math.Abs(((int)(uint)k + .5) * Piece - e.X) < 20000 && Math.Abs(((int)(k >> 32) + .5) * Piece - e.Z) < 20000).ToArray(); if (keys.Length == 0) return;
+                var e = who.Entity?.Pos; if (e == null || wish?.Keys == null) return; var keys = wish.Keys.Take(32).Distinct().Where(k => Math.Abs(((int)(uint)k + .5) * Piece - e.X) < 20000 && Math.Abs(((int)(k >> 32) + .5) * Piece - e.Z) < 20000).ToArray(); if (keys.Length == 0) return;
+                long now = api.World.ElapsedMilliseconds / 60000; if (now != minute) { minute = now; asked.Clear(); } asked.TryGetValue(who.PlayerUID, out int had); if (had > 400) return; asked[who.PlayerUID] = had + keys.Length;
                 Task.Run(() => { var all = keys.Select(k => Pack(k, Make(k))).ToArray(); api.Event.EnqueueMainThreadTask(() => { if (who.ConnectionState == EnumClientState.Playing || who.ConnectionState == EnumClientState.Connected) foreach (var p in all) channel.SendPacket(p, who); }, "weatherwerks-land"); });
             }
         }
@@ -124,7 +144,7 @@ namespace WeatherWerks
         {
             readonly ICoreClientAPI api; readonly IClientNetworkChannel channel; readonly long listener; readonly ConcurrentDictionary<long, long> wish = new(); readonly Action news;
             public Client(ICoreClientAPI api, Action news) { this.api = api; this.news = news; channel = api.Network.GetChannel(Channel).SetMessageHandler<LandPiece>(Got); listener = api.Event.RegisterGameTickListener(Ask, 250); }
-            public override void Dispose() => api.Event.UnregisterGameTickListener(listener);
+            public override void Dispose() { api.Event.UnregisterGameTickListener(listener); parts.Clear(); }
             protected override Part Missing(long key) { wish.TryAdd(key, 0); return null; }
             void Ask(float dt) { if (!channel.Connected) return; long now = api.ElapsedMilliseconds; var ask = wish.Where(w => w.Value == 0 || now - w.Value > 20000).Select(w => w.Key).Take(32).ToArray(); if (ask.Length == 0) return; foreach (long k in ask) wish[k] = now; channel.SendPacket(new LandWish { Keys = ask }); }
             void Got(LandPiece p) { if (p.Top?.Length != Side * Side * 2 || p.Water?.Length != Side * Side) return; var part = new Part { Water = p.Water }; Buffer.BlockCopy(p.Top, 0, part.Top, 0, p.Top.Length); parts[p.Key] = part; wish.TryRemove(p.Key, out _); news(); }

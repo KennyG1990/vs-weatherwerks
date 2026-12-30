@@ -13,6 +13,12 @@ static partial class Program
             Check(trade ? e < -1 && toEquator > .5 : e > 1 && toEquator < 0, $"{deg}: the wind is {(trade ? "a trade wind from the east, leaning to the equator" : "a westerly, leaning to the pole")}: {e:0.0} east, {toEquator:0.0} towards the equator, m/s");
             Check(v > 3 && v < 11 && speeds[(int)(6000 * .99)] < 32, $"{deg}: at sea it blows {v:0.0} m/s on average, {speeds[600]:0.0} in a calm hour, {speeds[5700]:0.0} in a windy one, {speeds[5940]:0.0} in a gale; pressure {low:0} to {high:0}");
         }
+        // Warm air comes from the equator and cold air from the pole, on both halves and also in the lands beyond the poles, in the lows that the model makes by itself.
+        foreach (double deg in new[] { 47.0, -47, 133, -133 })
+        {
+            double z = At(globe, deg), poleUp = globe.Degrees(z).V * globe.Degrees(z).Z < 0 ? 1 : -1, with = 0, w2 = 0, v2 = 0, west = 0, side = 0, e2 = 0; int n = 0; for (int i = 0; i < 12000; i++) { double x = dice.NextDouble() * 1e6, t = 200 + dice.NextDouble() * 1080; var m = sky.At(x, z, t); if (Math.Abs(m.Warmth.V) < 2) continue; sky.Wind(m, t, 40, 1, out double we, out double ws); double toPole = -ws * poleUp; with += toPole * m.Warmth.V; w2 += m.Warmth.V * m.Warmth.V; v2 += toPole * toPole; west += we; side += (we - 8) * m.Warmth.V; e2 += (we - 8) * (we - 8); n++; }
+            double r = with / Math.Sqrt(w2 * v2), q = side / Math.Sqrt(w2 * e2); Check(r > .4 && q > .1 && west > 0, $"{deg}: warm air comes from the equator and cold air from the pole, match {r:0.00}, the warm air lies on the equator's side of a low, where the wind is westerly, match {q:0.00}, and the weather comes from the west, {west / n:0.0} m/s");
+        }
         double inHigh = 0, inLow = 0; int nh = 0, nl = 0; double z48 = At(globe, 48);
         for (int i = 0; i < 20000; i++) { double x = dice.NextDouble() * 1e6, t = 200 + dice.NextDouble() * 1080; var m = sky.At(x, z48, t); sky.Wind(m, t, 1, 0, out double we, out double ws); double v = Math.Sqrt(we * we + ws * ws); if (m.Pressure.V > 1022) { inHigh += v; nh++; } if (m.Pressure.V < 995) { inLow += v; nl++; } }
             {
@@ -44,7 +50,9 @@ static partial class Program
         {
             var (deg, W) = places[k]; double z = At(globe, deg), rain = 0, wet = 0, warm = 0, spells = 0; int n = 0; bool was = false;
             for (int s = 0; s < 8; s++) { var sky = new Sky(World(100 + s)); for (double t = 500; t < 500 + 108; t += 1 / 24.0) { double x = Mid + s * 5000; var m = sky.At(x, z, t); double r = Sky.Falls(sky.Wet(m, x, z, t, W, g, out _)); rain += r; warm += m.Warmth.V; if (r > .02) { wet++; if (!was) spells++; } was = r > .02; n++; } }
-            rain /= n; off[k] = rain / Sky.YearlyRain(W); hot[k] = warm / n; wets[k] = wet / n; rows[k] = $"{deg,4:0} degrees, climate {W:0.0}: rain {rain:0.000} (game {Sky.YearlyRain(W):0.000}), wet {wet / n:P0} of the time, {spells / 8:0} spells a year of {wet / Math.Max(1, spells):0.0} h, {warm / n:+0.0;-0.0} degrees";
+            // Eight years at one place are too few to know the average: some years are dry. A hundred and twenty years at as many places are enough.
+            var dice = new Random(k); rain = 0; int many = 0; for (int y = 0; y < 120; y++) { var sky = new Sky(World(2000 + y)); double x = dice.NextDouble() * 1e6; for (double t = 500 + dice.NextDouble(); t < 608; t += .77) { var m = sky.At(x, z, t); rain += Sky.Falls(sky.Wet(m, x, z, t, W, g, out _)); many++; } }
+            rain /= many; off[k] = rain / Sky.YearlyRain(W); hot[k] = warm / n; wets[k] = wet / n; rows[k] = $"{deg,4:0} degrees, climate {W:0.0}: rain {rain:0.000} (game {Sky.YearlyRain(W):0.000}), wet {wet / n:P0} of the time, {spells / 8:0} spells a year of {wet / Math.Max(1, spells):0.0} h, {warm / n:+0.0;-0.0} degrees";
         });
         for (int k = 0; k < places.Length; k++) { Check(Math.Abs(off[k] - 1) * Sky.YearlyRain(places[k].Item2) < Math.Max(.006, .3 * Sky.YearlyRain(places[k].Item2)) && Math.Abs(hot[k]) < 1, rows[k]); worst = Math.Max(worst, Math.Abs(off[k] - 1)); }
         // The glass before a front. Every time a cold or warm front brings rain to a place in the middle latitudes, look back over the hours before.
@@ -69,13 +77,13 @@ static partial class Program
     /// <summary>Finds from which wetness on it has to rain, for each latitude and climate, so that a year brings what the game's own weather brings.</summary>
     static int Calibrate(string to)
     {
-        const int N = 40000; var text = new StringBuilder("namespace WeatherWerks.Air\n{\n    /// <summary>Written by <c>tests/Air/run.py calibrate</c>, not by hand. Each row is five degrees further from the equator, each number a fifth wetter climate.</summary>\n    public static class RainTable\n    {\n        public const int Bands = 19;\n        public static readonly double[,] Bar =\n        {\n");
+        const int N = 40000; var text = new StringBuilder("namespace WeatherWerks.Air\n{\n    /// <summary>Written by <c>tests/Air/run.py calibrate</c>, not by hand. Each row is five degrees further from the equator, each number a tenth wetter climate.</summary>\n    public static class RainTable\n    {\n        public const int Bands = 19;\n        public static readonly double[,] Bar =\n        {\n");
         var rows = new string[19]; var g = new Ground();
         Parallel.For(0, 19, new ParallelOptions { MaxDegreeOfParallelism = 6 }, b =>
         {
-            var line = new List<string>(); for (int c = 0; c < 6; c++)
+            var line = new List<string>(); for (int c = 0; c < 11; c++)
             {
-                var dice = new Random(b * 10 + c); double W = c / 5.0; var s = new double[N]; var sky = new Sky(World(900 + b));
+                var dice = new Random(b * 10 + c); double W = c / 10.0; var s = new double[N]; var sky = new Sky(World(900 + b));
                 for (int i = 0; i < N; i++) { double deg = Math.Clamp(b * 5 + (dice.NextDouble() - .5) * 2, .2, 89.8) * (i % 2 == 0 ? 1 : -1), x = dice.NextDouble() * 1e6, t = 100 + dice.NextDouble() * 1080, z = At(sky.Globe, deg); var m = sky.At(x, z, t); s[i] = sky.Wet(m, x, z, t, W, g, out _) + Sky.Bar(m.Degrees.V, W); }
                 double lo = -3, hi = 4, want = Sky.YearlyRain(W); for (int k = 0; k < 40; k++) { double q = (lo + hi) / 2, r = 0; foreach (double v in s) r += Sky.Falls(v - q); if (r / N > want) lo = q; else hi = q; }
                 line.Add(((lo + hi) / 2).ToString("0.000"));

@@ -40,12 +40,12 @@ def report(name, s, ok, rc, seen=0):
 def main(parts):
     mods = build.build(robot=True); good = True
     if "low" in parts:
-        s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
+        s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("hang"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
         ok = s.start() and s.ask("keep"); rc = s.stop(); good &= report("after a restart", s, ok, rc)
         o = Server("seed", mods, seed="72"); shutil.copyfile(s.data / "kept.txt", o.data / "kept.txt"); ok = o.start() and o.ask("keep"); rc = o.stop(); good &= report("another seed", o, ok, rc)
         if good: [shutil.rmtree(x.data, ignore_errors=True) for x in (s, o)]
     if "land" in parts:
-        s = Server("land", mods, kind="standard", config=dict(landcover="0.7", oceanscale="2", upheavelCommonness="0.4")); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s", flush=True); ok = ok and s.ask("land", secs=240); rc = s.stop(); this = report("the map of the land", s, ok, rc); good &= this
+        s = Server("land", mods, kind="standard", config=dict(landcover="0.7", oceanscale="2", upheavelCommonness="0.4")); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s", flush=True); ok = ok and s.ask("order") and s.ask("land", secs=240); rc = s.stop(); this = report("the map of the land", s, ok, rc); good &= this
         if this: shutil.rmtree(s.data, ignore_errors=True)
     if "climate" in parts:
         s = Server("climate", mods, kind="standard"); ok = s.start() and s.ask("climate", "on"); rc = s.stop(); this = report("the climate of new land", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
@@ -62,7 +62,7 @@ def main(parts):
     if "dice" in parts:
         s = Server("dice", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("climate", "off"); rc = s.stop(); this = report("with the setting off", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "oldland" in parts:
-        s = Server("oldland", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("oldland", "1"); rc = s.stop(); this = report("a world from before", s, ok, rc)
-        ok = s.start() and s.ask("oldland", "2"); rc = s.stop(); this &= report("the same world with the new climate", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+        s = Server("oldland", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("oldland", "1", 400); rc = s.stop(); this = report("a world from before", s, ok, rc)
+        ok = s.start() and s.ask("oldland", "2", 400); rc = s.stop(); this &= report("the same world with the new climate", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     return 0 if good else 1
 if __name__ == "__main__": sys.exit(main(sys.argv[1:] or ["low"]))

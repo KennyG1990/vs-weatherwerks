@@ -29,6 +29,9 @@ namespace WeatherWerks.Air
             double a = Latitude(z - 8), b = Latitude(z + 8); return new Slope((a + b) * 45, 0, (b - a) * 90 / 16);
         }
 
+        /// <summary>1 where the pole lies up the map, to the north, and -1 where it lies down the map. That is what turns the wind to one side or the other. Beyond the poles the map goes on, as in a mirror.</summary>
+        public static double Half(in Slope degrees) => degrees.V * degrees.Z < 0 ? 1 : -1;
+
         /// <summary>1 at the height of summer on this half of the world, -1 in the depth of winter. The game has its coldest day in the middle of January.</summary>
         public double Summer(double days, double degrees) => -Math.Cos(2 * Math.PI * (days / DaysPerYear - .5 / 12)) * (degrees < 0 ? -1 : 1);
 

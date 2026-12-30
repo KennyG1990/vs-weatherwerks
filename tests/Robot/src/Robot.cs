@@ -12,7 +12,7 @@ public sealed partial class Robot : ModSystem
     public override double ExecuteOrder() => 2;
     public override void StartServerSide(ICoreServerAPI api)
     {
-        sapi = api; var parts = new Dictionary<string, Action<string[]>> { ["low"] = Low, ["keep"] = Keep, ["put"] = Put, ["real"] = _ => { Only(null); }, ["say"] = SayHere, ["stand"] = Stand, ["land"] = LandTrue, ["climate"] = NewClimate, ["oldland"] = OldLand, ["cost"] = CostOf, ["year"] = YearHere, ["snow"] = SnowHere, ["ships"] = Ships, ["leave"] = Leave, ["show"] = Show, ["goto"] = Goto, ["mills"] = Mills };
+        sapi = api; var parts = new Dictionary<string, Action<string[]>> { ["low"] = Low, ["keep"] = Keep, ["put"] = Put, ["real"] = _ => { Only(null); }, ["say"] = SayHere, ["stand"] = Stand, ["land"] = LandTrue, ["climate"] = NewClimate, ["oldland"] = OldLand, ["cost"] = CostOf, ["year"] = YearHere, ["snow"] = SnowHere, ["ships"] = Ships, ["leave"] = Leave, ["show"] = Show, ["goto"] = Goto, ["mills"] = Mills, ["hang"] = Hang, ["order"] = Order };
         api.ChatCommands.Create("wt").RequiresPrivilege("controlserver").WithArgs(api.ChatCommands.Parsers.Word("part"), api.ChatCommands.Parsers.OptionalAll("more")).HandleWith(a =>
         {
             string part = (string)a[0]; bad = 0; try { parts[part](((string)a[1] ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)); } catch (Exception e) { Say("FAIL " + part + " broke off: " + e); }
@@ -39,6 +39,9 @@ public sealed partial class Robot : ModSystem
         Check(right == 24, $"back to the wind, the low is on the {(north ? "left" : "right")} at {right} of 24 places");
         double inMiddle = Weather.Server.Mass(x, z, t).Pressure.V, outside = Weather.Server.Mass(x + 3 * far, z, t).Pressure.V; Check(inMiddle < 992 && outside > 1010, $"the glass shows {N(inMiddle)} in the middle and {N(outside)} outside");
         var ws = sapi.ModLoader.GetModSystem<WeatherSystemServer>(); double said = ws.WeatherDataSlowAccess.GetWindSpeed(new Vec3d(x + far, sea + 5, z)), asked = World.GetWindSpeedAt(new Vec3d(x + far, sea + 5, z)).Length(); Check(Math.Abs(said - asked) < .02, $"who asks only for strength gets the same: {N(said, "0.000")} and {N(asked, "0.000")}");
+        // Rain that somebody orders by command has a cloud to fall from, and dry weather by command an open sky.
+        Cover Ordered(float? v, double at) { ws.OverridePrecipitation = v; var c = Weather.Server.Cover(at, z + 5, t, .5); ws.OverridePrecipitation = null; return c; } Cover open = Ordered(null, x + 5 * far), wet = Ordered(.8f, x + 5 * far), inLow = Ordered(null, x + 5), dry = Ordered(-1f, x + 5);
+        Check(open.Rain == 0 && wet.Rain > .7 && wet.Deck > .9 && inLow.Rain > 0 && dry.Rain == 0 && dry.Deck < .1, $"rain by command has its cloud, {N(open.Deck, "0.00")} becomes {N(wet.Deck, "0.00")} of the sky, and dry weather by command an open sky, {N(inLow.Deck, "0.00")} becomes {N(dry.Deck, "0.00")}");
         // Without the mod the game's own code answers, and it knows only the east.
         var keep = Weather.Server; ws.getOrCreateWeatherSimForRegion((int)x / 512, (int)z / 512)?.SetWindPattern("storm", true); Weather.Server = null; var own = World.GetWindSpeedAt(new Vec3d(x, sea + 5, z)); Weather.Server = keep; Check(own.X > .1 && own.Z == 0, $"without the air model the game's wind has no south part: {N(own.X, "0.000")} {N(own.Z, "0.000")}");
         Only(null);

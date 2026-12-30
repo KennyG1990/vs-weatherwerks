@@ -6,7 +6,7 @@
   "instrument": "hygrometer",
   "handbook": {
    "groupBy": [
-    "hygrometer-*"
+    "weatherwerks:hygrometer-*"
    ]
   },
   "reinforcable": true
@@ -106,6 +106,7 @@
  ],
  "variantgroups": [
   {
+   "code": "side",
    "loadFromProperties": "game:abstract/horizontalorientation"
   }
  ],

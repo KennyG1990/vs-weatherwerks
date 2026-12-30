@@ -22,7 +22,7 @@ WeatherWerks throws out the game's random weather and puts air in its place. Air
 - **Fog, dew point, thunderheads.** You hear a storm before it arrives, and lightning strikes where the storm stands.
 - **Five instruments to build.** Barometer, thermometer, hygrometer, wind vane, windsock. They do not predict anything. You do.
 - **Your farm is safe.** Over a year the temperature, the frost and the rain are what your climate always had. They just come for a reason.
-- **Your server gets faster.** With land loaded in 20 places the weather costs 0.012 ms a tick. The game's own takes 0.29.
+- **Your server gets faster.** With land loaded in 20 places the weather costs under 0.01 ms a tick. The game's own takes 0.3.
 
 ---
 
@@ -77,7 +77,7 @@ Metal is copper, brass or any bronze. The first three hang on a wall. Vane and s
 | Clear, still, warm days and cold nights, the barometer high | A high. Fog in the morning if the air is damp |
 | Heaped clouds from late morning that grow and grow | Showers in the afternoon, maybe thunder |
 
-On the southern half of the world north and south change places.
+On the southern half of the world north and south change places, and the low is on your right.
 
 **How long does it take?** The world is smaller than the earth and its year is shorter, so sizes and times are scaled: one block stands for 200 metres on the weather map, and the weather runs about twice as fast as outdoors in a normal year of 108 days. The rules are not scaled. They are the ones outside your window.
 
@@ -91,13 +91,13 @@ You can put WeatherWerks into a world that you already have.
 - **Land that exists stays as it is.** Terrain, plants, farms, climate: nothing in it is touched.
 - **The new climates** with their deserts and rain forests are only in land that nobody has visited yet. Next to your old land they begin softly. To see them from the first step, start a new world.
 - Do you want the game's own climates in new land too? Turn off **Climate of new land by real causes** when you create or edit the world.
-- **You can take the mod out again.** The world goes on with the game's own weather. The instruments disappear.
+- **You can take the mod out again.** The world goes on with the game's own weather. Take your instruments down first: one that still hangs somewhere turns into a block with a question mark, which you can break.
 
 ## Works with
 
 - **[Atlas Core](https://github.com/KennyG1990/vs-atlas-core) and [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls).** Waves, sails, windmills and airships take their wind from here. Nothing to set up. Neither needs the other.
 - **Multiplayer.** Everybody sees the same sky. The weather is worked out from the world itself, so the server does not have to send it.
-- The game's commands for the weather still work for admins.
+- **For admins:** `/weather setprecip` and `/weather stoprain` still order rain and dry weather, and the sky goes along. The commands that pick one of the game's own weather patterns, winds or storms say that they worked, but nothing happens: those patterns are gone.
 
 **Not together with** other mods that replace the weather or the clouds.
 

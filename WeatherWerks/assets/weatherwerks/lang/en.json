@@ -4,7 +4,7 @@
  "block-hygrometer-*": "Hygrometer",
  "block-windvane": "Wind vane",
  "block-windsock": "Windsock",
- "tabname-weatherwerks": "WeatherWerks",
+ "game:tabname-weatherwerks": "WeatherWerks",
  "blockdesc-barometer-*": "Shows the pressure of the air at sea level, in hectopascals, and how it has changed over the last three hours.",
  "blockdesc-thermometer-*": "Shows the temperature of the air outside, in degrees Celsius.",
  "blockdesc-hygrometer-*": "Shows how much water is in the air, in percent of what it can hold at its temperature.",

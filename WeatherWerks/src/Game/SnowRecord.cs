@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
 
@@ -9,26 +10,40 @@ namespace WeatherWerks
 {
     /// <summary>
     /// The game writes down for every region how much snow fell or melted in each hour, and lays the snow from that, also on land that comes back after a month. That record is all that is left to do for the regions:
-    /// the game rolls no patterns and no storms for them any more. A few regions at a time, and never longer than a moment.
+    /// the game rolls no patterns and no storms for them any more. The game's own thread only looks which regions are behind. The sums are done beside it.
     /// </summary>
-    sealed class SnowRecord
+    sealed class SnowRecord : IDisposable
     {
-        readonly ICoreServerAPI api; readonly WeatherSystemServer game; readonly Queue<long> round = new(); readonly Stopwatch watch = new();
-        /// <summary>Longest stay in one go, in milliseconds. The game calls five times a second.</summary>
-        const double Longest = 1; const int AtOnce = 24;
+        readonly ICoreServerAPI api; readonly WeatherSystemServer game; readonly Queue<long> round = new(); Task work = Task.CompletedTask; volatile bool gone; long ticks;
+        /// <summary>So many regions in one look, five looks a second.</summary>
+        const int AtOnce = 48;
+        public double Beside => System.Threading.Interlocked.Read(ref ticks) * 1000.0 / Stopwatch.Frequency;
         public SnowRecord(ICoreServerAPI api, WeatherSystemServer game) { this.api = api; this.game = game; }
+        public void Dispose() { gone = true; Rest(); }
+        void Rest() { try { work.Wait(5000); } catch (AggregateException) { } }
 
         public void Tick()
         {
-            if (round.Count == 0) foreach (long key in api.WorldManager.AllLoadedMapRegions.Keys.ToArray()) round.Enqueue(key);
-            double now = api.World.Calendar.TotalHours; watch.Restart();
+            if (!work.IsCompleted || gone) return; if (round.Count == 0) foreach (long key in api.WorldManager.AllLoadedMapRegions.Keys.ToArray()) round.Enqueue(key);
+            double now = api.World.Calendar.TotalHours, year = api.World.Calendar.DaysPerYear * (double)api.World.Calendar.HoursPerDay; List<WeatherSimulationRegion> behind = null;
             for (int i = 0; i < AtOnce && round.Count > 0; i++)
             {
-                long key = round.Peek(); var map = api.WorldManager.GetMapRegion(key); var region = map == null ? null : game.getOrCreateWeatherSimForRegion(key, map);
-                // Somebody who comes home after twenty days finds twenty days of snow. The game goes no further back either.
-                if (region != null) { if (now - region.LastUpdateTotalHours > 480) region.LastUpdateTotalHours = now - 480; for (int owed; (owed = (int)(now - region.LastUpdateTotalHours)) > 0;) { double was = region.LastUpdateTotalHours; region.UpdateSnowAccumulation(Math.Min(owed, 12)); if (region.LastUpdateTotalHours == was) break; if (watch.Elapsed.TotalMilliseconds > Longest) return; } }
-                round.Dequeue();
+                long key = round.Dequeue(); if (api.WorldManager.GetMapRegion(key) is not { } map || game.getOrCreateWeatherSimForRegion(key, map) is not { } region || now - region.LastUpdateTotalHours < 1) continue;
+                // The record goes back a year, no further.
+                if (now - region.LastUpdateTotalHours > year) region.LastUpdateTotalHours = now - year; (behind ??= new()).Add(region);
             }
+            if (behind != null) work = Task.Run(() => Write(behind, now));
         }
+
+        void Write(List<WeatherSimulationRegion> behind, double now)
+        {
+            long from = Stopwatch.GetTimestamp();
+            try { foreach (var r in behind) for (int owed; !gone && (owed = (int)(now - r.LastUpdateTotalHours)) > 0;) { double was = r.LastUpdateTotalHours; r.UpdateSnowAccumulation(Math.Min(owed, 24)); if (r.LastUpdateTotalHours == was) break; } }          // no progress: the region has gone
+            catch (Exception e) { if (!gone) { api.Logger.Error("[weatherwerks] The record of the snow was not written."); api.Logger.Error(e); } }
+            System.Threading.Interlocked.Add(ref ticks, Stopwatch.GetTimestamp() - from);
+        }
+
+        /// <summary>Until every region that is loaded now is up to date.</summary>
+        public void Settle() { Rest(); round.Clear(); do { Tick(); Rest(); } while (round.Count > 0 && !gone); }
     }
 }

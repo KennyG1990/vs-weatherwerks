@@ -58,23 +58,23 @@ namespace WeatherWerks.Air
                     for (int kind = 0; kind < 2; kind++)
                     {
                         ulong h0 = Dice(Globe.Seed, row, slot, kind, 11); double start = Next(ref h0); long life = (long)Math.Floor(t / Life + start);
-                        if (!Make(row, slot, kind, life, (life - start) * Life, deg.V, speed, middle, out var w)) continue;
+                        if (!Make(row, slot, kind, life, (life - start) * Life, speed, middle, out var w)) continue;
                         // Out of reach for the whole quarter of a day?
                         double dx = Math.Abs(x - w.Middle(t)) * km - Math.Abs(speed) * CellTime * .5 * km, dz = Math.Abs(z - w.Z) * km; if (dx < 0) dx = 0;
                         if (Math.Sqrt(dx * dx + dz * dz) - half < w.Reach && n.Count < n.List.Length) n.List[n.Count++] = w;
                         // One life may end and the next begin within the quarter.
                         long other = (long)Math.Floor((t + CellTime / 2) / Life + start); if (other == life) other = (long)Math.Floor((t - CellTime / 2) / Life + start);
-                        if (other != life && n.Count < n.List.Length && Make(row, slot, kind, other, (other - start) * Life, deg.V, speed, middle, out w)) n.List[n.Count++] = w;
+                        if (other != life && n.Count < n.List.Length && Make(row, slot, kind, other, (other - start) * Life, speed, middle, out w)) n.List[n.Count++] = w;
                     }
             }
         }
 
         /// <summary>The low (kind 0) or high (kind 1) of one life in one slot of a belt. Lows come one behind the other with highs in the gaps.</summary>
-        bool Make(long row, long slot, int kind, long life, double born, double degrees, double speed, double middle, out Whirl w)
+        bool Make(long row, long slot, int kind, long life, double born, double speed, double middle, out Whirl w)
         {
             ulong h = Dice(Globe.Seed, row, slot, kind, 1000 + life); double a = Next(ref h), b = Next(ref h), c = Next(ref h), d = Next(ref h), e = Next(ref h), f = Next(ref h);
-            double far = Math.Abs(degrees), winter = .5 - .5 * Globe.Summer(born + Life / 2, degrees), storm = Math.Exp(-Math.Pow((far - (53 - 6 * winter)) / 18, 2)) * (.7 + .3 * winter);
-            w = new Whirl { Born = born, Life = Life, Speed = speed * (.85 + .3 * f), Z = middle + (a - .5) * RowHeight * .9, Pole = Globe.Degrees(middle).Z < 0 ? -1 : 1 };
+            double z = middle + (a - .5) * RowHeight * .9; var here = Globe.Degrees(z); double far = Math.Abs(here.V), winter = .5 - .5 * Globe.Summer(born + Life / 2, here.V), storm = Math.Exp(-Math.Pow((far - (53 - 6 * winter)) / 18, 2)) * (.7 + .3 * winter);
+            w = new Whirl { Born = born, Life = Life, Speed = speed * (.85 + .3 * f), Z = z, Pole = -Globe.Half(here) };
             w.X = (slot + .5 + (kind == 1 ? .5 : 0) + (b - .5) * .45) * SlotWidth + speed * born;
             if (kind == 1) { w.Depth = (4 + 9 * c) * (.35 + .65 * Math.Exp(-Math.Pow((far - 42) / 22, 2))); w.Size = 520 + 330 * d; return true; }
             if (far < 27) { w.Depth = -(1.5 + 3.5 * c) * Step(27 - far, 0, 8); w.Size = 260 + 160 * d; return w.Depth < -.3; }
@@ -110,7 +110,7 @@ namespace WeatherWerks.Air
                 double usual = NoBelts ? 0 : (Globe.Usual(t, m.Degrees.V + 1) - Globe.Usual(t, m.Degrees.V - 1)) * .5, tx = m.Warmth.X * perMetre, tz = (m.Warmth.Z + usual * m.Degrees.Z) * perMetre, steep = Math.Sqrt(tx * tx + tz * tz);
                 double k = 9.81 * Math.Min(up, 6000) / 280 / (1 + steep / 1.2e-5); gx += tx * k; gz += tz * k;
             }
-            double turn = 1.4584e-4 * Math.Sin(m.Degrees.V * Math.PI / 180), few = Math.Exp(-up / 350), drag = Mix(8.5e-5, 3e-5, water) * few + 1.5e-5 * (1 - Math.Min(1, Math.Abs(turn) / 5e-5));
+            double turn = 1.4584e-4 * Math.Sin(Math.Abs(m.Degrees.V) * Math.PI / 180) * Globe.Half(m.Degrees), few = Math.Exp(-up / 350), drag = Mix(8.5e-5, 3e-5, water) * few + 1.5e-5 * (1 - Math.Min(1, Math.Abs(turn) / 5e-5));
             double by = (1 - Mix(.4, .22, water) * Math.Exp(-up / 250)) / (turn * turn + drag * drag + 4e-10);
             east = (turn * gz - drag * gx) * by; south = -(turn * gx + drag * gz) * by;
             double most = 1 / Math.Sqrt(1 + (east * east + south * south) / 4900); east *= most; south *= most;
@@ -161,7 +161,7 @@ namespace WeatherWerks.Air
         /// <summary>From here on it rains: high in a dry climate, low in a wet one. The table comes from <c>tests/Air calibrate</c> and makes the rain of a year what the game's own climate has.</summary>
         public static double Bar(double degrees, double climateRain)
         {
-            double b = Math.Min(Math.Abs(degrees) / 5, RainTable.Bands - 1.001), c = Math.Clamp(climateRain, 0, 1) * 5; int i = (int)b, j = Math.Min(4, (int)c); b -= i; c -= j;
+            double b = Math.Min(Math.Abs(degrees) / 5, RainTable.Bands - 1.001), c = Math.Clamp(climateRain, 0, 1) * 10; int i = (int)b, j = Math.Min(9, (int)c); b -= i; c -= j;
             var q = RainTable.Bar; return Mix(Mix(q[i, j], q[i, j + 1], c), Mix(q[i + 1, j], q[i + 1, j + 1], c), b);
         }
         /// <summary>The average rain of a year that the game's own weather gives to a climate, measured.</summary>

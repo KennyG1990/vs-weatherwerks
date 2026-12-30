@@ -6,7 +6,7 @@
   "instrument": "barometer",
   "handbook": {
    "groupBy": [
-    "barometer-*"
+    "weatherwerks:barometer-*"
    ]
   },
   "reinforcable": true
@@ -106,6 +106,7 @@
  ],
  "variantgroups": [
   {
+   "code": "side",
    "loadFromProperties": "game:abstract/horizontalorientation"
   }
  ],

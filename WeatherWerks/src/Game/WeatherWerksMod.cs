@@ -36,7 +36,7 @@ namespace WeatherWerks
 
         public override void Dispose()
         {
-            if (api?.Side == EnumAppSide.Client) { view?.Dispose(); view = null; Weather.Client?.Dispose(); Weather.Client = null; } else if (Weather.Server?.Api == api) { Weather.Server.Dispose(); Weather.Server = null; }
+            if (api?.Side == EnumAppSide.Client) { view?.Dispose(); view = null; Weather.Client?.Dispose(); Weather.Client = null; } else if (Weather.Server?.Api == api) { Weather.Server.Dispose(); Weather.Server = null; NewLand.Read.Forget(); }
             if (hooked) Hooks.Out(); hooked = false;
         }
     }
