@@ -1,8 +1,8 @@
 """Where a run puts what nobody needs afterwards: one folder, for the programs it starts as well, deleted when the run ends, also when it fails.
-It lies in `.tmp` of the workspace if there is one, else in the temporary folder of the computer. Nothing downloaded goes in there, because a workspace may leave `.tmp` out of its virus scan."""
+It lies in the shared `.tmp` of the workspace if there is one, else in the temporary folder of the computer. Nothing downloaded goes in there, because a workspace may leave that place out of its virus scan."""
 import atexit, os, shutil, tempfile, time
 from pathlib import Path
-REPO = Path(__file__).resolve().parents[1]; NAME = "WEATHERWERKS_SCRATCH"; DAY = 86400; mine = None; deleted = 0
+REPO = Path(__file__).resolve().parents[1]; NAME = "WEATHERWERKS_SCRATCH"; SHARED = (".tmp/claude-fixes", ".tmp"); DAY = 86400; mine = None; deleted = 0
 def drop(d, secs=10):
     """Deletes a folder and counts its files. A program that has just ended can hold a file for a moment."""
     global deleted; d = Path(d); end = time.monotonic() + secs; n = sum(len(f) for _, _, f in os.walk(d))
@@ -20,7 +20,7 @@ def folder():
     """The folder of this run. A run that was started by another one gets its own inside."""
     global mine
     if mine: return mine
-    top = os.environ.get(NAME); base = Path(top) if top else next((p / ".tmp" for p in REPO.parents if (p / ".tmp").is_dir()), Path(tempfile.gettempdir())) / "weatherwerks"
+    top = os.environ.get(NAME); base = Path(top) if top else next((p / s for p in REPO.parents for s in SHARED if (p / s).is_dir()), Path(tempfile.gettempdir())) / "runs/weatherwerks"
     base.mkdir(parents=True, exist_ok=True); top or sweep(base, "run-*"); mine = Path(tempfile.mkdtemp(prefix="run-", dir=base)); atexit.register(end)
     os.environ[NAME] = os.environ["TEMP"] = os.environ["TMP"] = str(mine); return mine
 def end(): drop(mine); print(f"files made and deleted again: {deleted}", flush=True)
