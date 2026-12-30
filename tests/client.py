@@ -1,4 +1,4 @@
-"""Pictures and checks in the real client, in a throwaway world. Uses the headless editor of the vs-live repository beside this one. Take the `game` lock first. Usage: client.py trial tools book winds weathers snow ranges lands, or client.py ships with the other mods in MORE. Pictures go to run/test/client-*/shots."""
+"""Pictures and checks in the real client, in a throwaway world. Uses the headless editor of the vs-live repository beside this one. Take the `game` lock first. Usage: client.py trial tools book winds weathers snow ranges lands second, or client.py ships with the other mods in MORE. Pictures go to run/test/client-*/shots."""
 import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = REPO.parent / "vs-live"; sys.path.insert(0, str(REPO / "tools")); sys.dont_write_bytecode = True; import build
@@ -7,7 +7,7 @@ spec = importlib.util.spec_from_file_location("cb1", ROOT / "scripts/harness/cro
 mods = [Path(m) for m in os.environ["BUILT"].split(";")] if os.environ.get("BUILT") else build.build(robot=True); assert not h.repo_processes("VsLive.Editor", "VsLive.Engine"), "an editor of that repository is already running"
 tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [shutil.copyfile(m, run / "data/Mods" / m.name) for m in [*mods, *(sorted((T / "with").glob("Sunbreak-*.zip"))[-1:] if not os.environ.get("PLAIN") else []), *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]          # the look is judged with the shader mod Sunbreak, PLAIN=1 leaves it out
 blank = run / "blank"; (blank / "assets/weatherblank/lang").mkdir(parents=True); (blank / "assets/weatherblank/lang/en.json").write_text("{}"); (blank / "modinfo.json").write_text(json.dumps(dict(type="content", modid="weatherblank", name="Blank", version="0.0.1", dependencies={"game": "1.22.0"})))
-env = os.environ.copy(); env.update(VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="weather-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1", VSLIVE_PLAYSTYLE="surviveandbuild")
+env = os.environ.copy(); env.update(VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="weather-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1", VSLIVE_PLAYSTYLE="surviveandbuild", WTSNOW="deep" if "second" in sys.argv[1:] else "")
 [env.pop(k, None) for k in ("VSLIVE_TEST_WORLD", "VSLIVE_MCP_TOKEN")]
 for k in ("VSLIVE_DATA_PATH", "VSLIVE_PREFS_PATH", "VSLIVE_MCP_AGENTS_PATH"): os.environ[k] = env[k]
 t0 = time.time(); logs = [run / "data/Logs/server-main.log", run / "data/Logs/client-main.log"]
@@ -81,6 +81,14 @@ def typhoon():
     do("/wt goto 20 0", "DONE", 150); do("/wt date 8 12", "DONE")
     for name, a in (("ahead", "420 0 65"), ("rain", "120 0 65"), ("wall", "46 0 65"), ("eye", "0 0 65")): do(f"/wt typhoon {a}", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsight", "SIGHT", 10); shot(f"typhoon-{name}", 30, 0, 1); shot(f"typhoon-{name}-up", 30, 40, 1)
     do("/wt typhoon 0 0 0", "DONE"); do("/wt real", "DONE")
+def second():
+    """What the second version adds: a hilltop and a valley in the same gale, a gale in a desert, a creature in its own weather, deep snow. The windsock beside the player shows the wind."""
+    do("/wt date 6.5 13", "DONE")
+    for place in ("top", "floor"): do(f"/wt hill {place}", "DONE", 240); do("/wt put -34 420 0 0 -420", "DONE"); time.sleep(10); do("/wt say", "DONE"); [shot(f"hill-{place}-{y}", y, 0, 1) for y in (0, 90, 180, 270)]
+    do("/wt goto 27 0", "DONE", 150); do("/wt put -38 420 6 0 -420", "DONE"); time.sleep(14); do("/wt say", "DONE"); [shot(f"dust-{y}", y, 0, 1) for y in (0, 90, 180, 270)]
+    do("/wt goto 45 0", "DONE", 150); do("/time set 12:00"); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(8); do("/wt say", "DONE"); shot("creature-before", 90, 0, 1)
+    do("/wt breathe 12"); do(".wtbreathe 12", "BREATHES", 10); time.sleep(6); do("/wt say", "DONE"); [shot(f"creature-{y}", y, 0, 1) for y in (90, 270)]; do("/wt breathe"); do(".wtbreathe", "BREATHES", 10); time.sleep(6); do("/wt say", "DONE"); shot("creature-gone", 90, 0, 1)
+    do("/wt goto 58 0", "DONE", 150); do("/wt date 0.6 11", "DONE"); do("/wt put -22 420 12 420 60", "DONE"); [(do("/wt hours 6", "DONE"), time.sleep(5)) for _ in range(8)]; do("/wt put 16 700 0 0 0", "DONE"); do("/time set 12:00"); time.sleep(8); do("/wt say", "DONE"); [shot(f"deep-{y}", y, -25, 1) for y in (30, 210)]
 def ships():
     """With Atlas Core, Horizons & Hulls and its practice harbour, given in MORE."""
     do("/time set 12:00"); time.sleep(10)
@@ -90,7 +98,7 @@ def one(p):
     say("----", p)
     try: PARTS[p]()
     except Exception as e: say("FAIL", p, "broke off:", repr(e)[:300]); slow()
-PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "twisters", "typhoon")}
+PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "twisters", "typhoon", "second")}
 world = ("atlas-ship-test-" if "ships" in sys.argv[1:] else "weather-test-") + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:
     h.ready(world); say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)

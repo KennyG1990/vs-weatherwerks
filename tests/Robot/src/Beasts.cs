@@ -1,14 +1,17 @@
 using System; using System.Collections.Generic; using System.Diagnostics;
-using Vintagestory.API.Common; using Vintagestory.API.MathTools; using WeatherWerks; using WeatherWerks.Air;
+using Vintagestory.API.Common; using Vintagestory.API.Common.Entities; using Vintagestory.API.MathTools; using WeatherWerks; using WeatherWerks.Air;
 
 public sealed partial class Robot
 {
     /// <summary>One creature that makes weather, at once and without waiting for the next question, or none. The ten numbers of the list: place, reach, degrees, wind, wet, fog, kind, number.</summary>
-    void Breathes(params double[] one)
+    void Breathes(params double[] one) => Breathe(sapi, Weather.Server.Creatures, one);
+    static void Breathe(ICoreAPI api, Creatures who, double[] one)
     {
-        int List(int dimension, double x, double y, double z, double far, double[] into) { one.CopyTo(into, 0); return 1; } if (one.Length == 10) sapi.ObjectCache[Creatures.Theirs] = (Func<int, double, double, double, double, double[], int>)List; else sapi.ObjectCache.Remove(Creatures.Theirs);
-        typeof(Creatures).GetMethod("Ask", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(Weather.Server.Creatures, new object[] { 0f });
+        int List(int dimension, double x, double y, double z, double far, double[] into) { one.CopyTo(into, 0); return 1; } if (one.Length == 10) api.ObjectCache[Creatures.Theirs] = (Func<int, double, double, double, double, double[], int>)List; else api.ObjectCache.Remove(Creatures.Theirs);
+        typeof(Creatures).GetMethod("Ask", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(who, new object[] { 0f });
     }
+    /// <summary>For pictures: something cold that blows and snows, so many blocks east of the player, or nothing. Both sides have to be told, breathe and .wtbreathe.</summary>
+    static double[] Cold(string[] a, EntityPos p) => a.Length == 0 ? Array.Empty<double>() : new[] { p.X + D(a)[0], p.Y + 1, p.Z, 40, -22, 12, .8, .5, 0, 9 };
     /// <summary>Weather that creatures make, with a made-up list in the place of the other mod: one cold and wet, one hot and dry. What the thermometer, the wind and the snowfall say near them, that it is gone with the list, and what twenty cost.</summary>
     void Beasts(string[] a)
     {

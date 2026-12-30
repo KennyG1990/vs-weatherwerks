@@ -30,6 +30,17 @@ public sealed partial class Robot
         Later(what); var e = sapi.World.AllOnlinePlayers[0].Entity; sapi.WorldManager.LoadChunkColumnPriority((x - 48) / 32, (z - 48) / 32, (x + 48) / 32, (z + 48) / 32, new ChunkLoadOptions { OnLoaded = () =>
         { int top = 0, w = Block("game:planks-oak-ud"); for (int i = -20; i <= 20; i++) for (int j = -20; j <= 20; j++) top = Math.Max(top, World.GetRainMapHeightAt(x + i, z + j)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) World.SetBlock(w, new BlockPos(x + i, top + 3, z + j, 0)); e.TeleportToDouble(x + .5, top + 4, z + .5); Say($"standing at {top + 4}, {N(top - sapi.World.SeaLevel, "0")} above the sea"); Finish(); } });
     }
+    /// <summary>The top of the highest hill or the floor of the deepest valley near the start, with a windsock beside the player: hill top, hill floor.</summary>
+    void Hill(string[] a)
+    {
+        Later("hill"); int c0 = (int)Spawn.X / 32, d0 = (int)Spawn.Z / 32, sign = a.Length > 0 && a[0] == "floor" ? -1 : 1; const int Far = 9; var w = Weather.Server;
+        sapi.WorldManager.LoadChunkColumnPriority(c0 - Far, d0 - Far, c0 + Far, d0 + Far, new ChunkLoadOptions { OnLoaded = () =>
+        {
+            w.Hills.Forget(); w.Forget(); double best = 0; int x = 0, z = 0; for (int cx = c0 - Far; cx <= c0 + Far; cx++) for (int cz = d0 - Far; cz <= d0 + Far; cz++) { if (World.GetMapChunk(cx, cz)?.WorldGenTerrainHeightMap is not { } map) continue; for (int i = 4; i < 32; i += 8) for (int j = 4; j < 32; j += 8) { double top = map[j * 32 + i] + 1 - w.Sea, over = sign * (top - w.Hills.At(cx * 32 + i, cz * 32 + j).Land); if (top >= 1 && over > best) { best = over; x = cx * 32 + i; z = cz * 32 + j; } } }
+            if (best < 3) { Say($"FAIL no hill or valley near the start, {N(best)} blocks at most"); bad++; Finish(); return; } int y = 0, planks = Block("game:planks-oak-ud"); for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) y = Math.Max(y, World.GetRainMapHeightAt(x + i, z + j)); y++;
+            for (int i = -1; i <= 3; i++) for (int j = -1; j <= 1; j++) World.SetBlock(planks, new BlockPos(x + i, y, z + j, 0)); World.SetBlock(planks, new BlockPos(x + 3, y + 1, z, 0)); World.SetBlock(Block("weatherwerks:windsock"), new BlockPos(x + 3, y + 2, z, 0)); sapi.World.AllOnlinePlayers[0].Entity.TeleportToDouble(x + .5, y + 1, z + .5); Say($"standing {N(y - w.Sea, "0")} above the sea, the land here lies {N(best, "0")} {(sign > 0 ? "above" : "below")} the land around"); Finish();
+        } });
+    }
     (int X, int Z)? found;
     /// <summary>The two sides of a range in a west wind: range find, then range west and range east. The air is the same at both, only the land is not.</summary>
     void Range(string[] a)

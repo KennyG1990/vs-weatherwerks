@@ -23,6 +23,6 @@ Each command prints PASS or FAIL for every single check and ends with an error c
 | `python tests/server.py storms` | What a storm and a tornado take and what they leave, shelter, lightning and the mast, and what that costs | the game |
 | `python tests/server.py together` | What the game's thread spends on weather with all mods of the family, calm and in the worst storm | the game, their zips in `run/test/with` |
 | `python tests/server.py without` | A world with the mod goes on without it | the game |
-| `python tests/client.py trial` | Pictures of the sky around one low in the real client. More parts: tools book winds weathers snow ranges lands twisters typhoon ships | the game, the vs-live repository beside this one, the `game` lock |
+| `python tests/client.py trial` | Pictures of the sky around one low in the real client. More parts: tools book winds weathers snow ranges lands twisters typhoon second ships | the game, the vs-live repository beside this one, the `game` lock |
 
 `tests/Robot` is a small mod that asks the running game for its weather the way any other mod does. It is only for these tests and never gets into a package.

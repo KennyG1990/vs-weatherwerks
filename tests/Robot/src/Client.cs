@@ -42,6 +42,7 @@ public sealed partial class Robot
         });
         // How far one can see before nine tenths are haze. In the cloud and in fog it may be short, everywhere else not.
         Command("wtsight", _ => { var p = api.World.Player.Entity.Pos; double far = Math.Log(10) / Math.Max(1e-6, api.Ambient.BlendedFogDensity), up = p.Y - Weather.Client.Sea; Tell(far > 200 || api.Ambient.BlendedFlatFogDensity < -.02 || up > SkyView.Now.Level - 5, $"SIGHT {N(far, "0")} blocks, clouds {N(SkyView.Now.Level - up, "0")} above the player, flat fog {N(api.Ambient.BlendedFlatFogDensity, "0.000")}"); });
+        Command("wtbreathe", q => { Breathe(api, Weather.Client.Creatures, Cold(q.Split(' ', StringSplitOptions.RemoveEmptyEntries), api.World.Player.Entity.Pos)); Tell(null, "BREATHES " + q); });
         // Both changed lines of the shaders are in what the graphics card got.
         Command("wtshaders", _ => { var all = Enum.GetValues<EnumShaderProgram>().Select(e => { try { return api.Shader.GetProgram((int)e); } catch { return null; } }).Where(s => s?.VertexShader?.Code != null).ToArray(); int lean = all.Count(s => s.VertexShader.Code.Contains("weatherLean")), rain = all.Count(s => s.VertexShader.Code.Contains("mat3(modelViewMatrix) * -normalize")); Tell(lean > 3 && rain == 1 && all.All(s => !s.LoadError), $"SHADERS {all.Length} loaded, plants lean in {lean}, rain follows its way in {rain}"); });
     }
