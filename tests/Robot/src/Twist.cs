@@ -8,10 +8,10 @@ public sealed partial class Robot
     static void OnlyTwist(double x, double z, double top, double core, double speed = 0, bool spout = false)
     { foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyTwister = top <= 0 ? null : new Twister { X = x, Z = z, Mid = s.Now, Half = 1, Drift = speed * 2880, Top = top, Core = core, Side = Globe.Half(s.Sky.Globe.Degrees(z)), Spout = spout, Key = 1, Id = s == Weather.Server ? ++tries : tries, Cone = spout ? .2 : Math.Clamp((core - 3) / 6, 0, 2) }; s.Forget(); } }
 
-    /// <summary>A stone house with a door hole to the west around the player, who stands in its middle.</summary>
-    void House(string[] _)
+    /// <summary>A house with a door hole to the west around the player, who stands in its middle. Of stone, or of lying planks: house 1.</summary>
+    void House(string[] a)
     {
-        var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)e.Pos.X, z = (int)e.Pos.Z, g = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)), stone = Block("game:cobblestone-granite"), planks = Block("game:planks-oak-ud");
+        var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)e.Pos.X, z = (int)e.Pos.Z, g = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)), stone = Block(a.Length > 0 ? "game:planks-oak-ns" : "game:cobblestone-granite"), planks = Block(a.Length > 0 ? "game:planks-oak-we" : "game:planks-oak-ud");
         for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) { bool edge = Math.Abs(i) == 4 || Math.Abs(j) == 4; World.SetBlock(planks, new BlockPos(x + i, g, z + j, 0)); for (int k = 1; k <= 4; k++) World.SetBlock(edge && !(i == -4 && Math.Abs(j) < 2 && k is 1 or 2 or 3 && i == -4 && Math.Abs(j) < 2) ? stone : 0, new BlockPos(x + i, g + k, z + j, 0)); World.SetBlock(planks, new BlockPos(x + i, g + 5, z + j, 0)); for (int k = 6; k < 26; k++) World.SetBlock(0, new BlockPos(x + i, g + k, z + j, 0)); }
         World.SetBlock(Block("game:torch-basic-lit-up"), new BlockPos(x + 3, g + 1, z + 3, 0)); e.TeleportToDouble(x + .5, g + 1, z + .5); Say("in the house");
     }
@@ -57,6 +57,7 @@ public sealed partial class Robot
                 double tick = (Cpu.Now - c) / steps / 3; dear = Math.Max(dear, tick); Say($"{all.Count} pieces, {steps / 10} seconds, {N(tick, "0.0000")} ms a tick"); double left = all.Count(p => World.GetBlock(p).Id == id) / (double)all.Count; one.Where(t0 + steps * .1 / 2880, out double ex, out double ez); foreach (var p in all) World.SetBlock(0, p); return (gone, left, one.Held * 2880, ex - x);
             }
             var wood1 = Over(planks, 72, 8, 4); Check(wood1.left < .03 && wood1.held > 8 && wood1.end > 40, $"a house of planks holds a strong one for {N(wood1.held)} seconds, {wood1.left:P0} of it stand afterwards, gone after {N(wood1.gone)} seconds, then the tornado goes on");
+            foreach (string laid in new[] { "ns", "we" }) { var flat = Over(Block("game:planks-oak-" + laid), 72, 8, 4); Check(flat.left < .03 && flat.held > 8 && flat.end > 40, $"a house of planks laid {laid} as well: held for {N(flat.held)} seconds, {flat.left:P0} of it stand, gone after {N(flat.gone)} seconds"); }
             var rock1 = Over(stone, 62, 8, 4); Check(rock1.left == 1 && rock1.held == 0 && rock1.end > 40, $"a house of stone stays when a middling one goes over it: {rock1.left:P0} of it stand, it held the tornado for {N(rock1.held)} seconds"); var rock2 = Over(stone, 88, 14, 4); Check(rock2.left < .2, $"of the same house the strongest leaves {rock2.left:P0}");
             var big = Over(planks, 72, 8, 14); Check(big.held is > 40 and < 81, $"a hall of planks holds it for {N(big.held)} seconds, not for ever, and {big.left:P0} of it stand");
             Check(dear < .1, $"while one stands on a house and takes it down that costs {N(dear, "0.0000")} ms a tick at most");
