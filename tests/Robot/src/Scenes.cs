@@ -1,4 +1,4 @@
-using System; using System.Linq;
+using System; using System.Collections.Generic; using System.Linq;
 using Vintagestory.API.Common; using Vintagestory.API.MathTools; using Vintagestory.API.Server; using Vintagestory.API.Util; using WeatherWerks; using WeatherWerks.Air;
 
 /// <summary>Sets for pictures.</summary>
@@ -40,6 +40,15 @@ public sealed partial class Robot
             if (best < 3) { Say($"FAIL no hill or valley near the start, {N(best)} blocks at most"); bad++; Finish(); return; } int y = 0, planks = Block("game:planks-oak-ud"); for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) y = Math.Max(y, World.GetRainMapHeightAt(x + i, z + j)); y++;
             for (int i = -1; i <= 3; i++) for (int j = -1; j <= 1; j++) World.SetBlock(planks, new BlockPos(x + i, y, z + j, 0)); World.SetBlock(planks, new BlockPos(x + 3, y + 1, z, 0)); World.SetBlock(Block("weatherwerks:windsock"), new BlockPos(x + 3, y + 2, z, 0)); sapi.World.AllOnlinePlayers[0].Entity.TeleportToDouble(x + .5, y + 1, z + .5); Say($"standing {N(y - w.Sea, "0")} above the sea, the land here lies {N(best, "0")} {(sign > 0 ? "above" : "below")} the land around"); Finish();
         } });
+    }
+    static readonly Dictionary<string, System.Func<Cover, bool>> skiesOf = new() { ["clear"] = c => c.Deck < .05 && c.Veil < .2 && c.Heaps < .25 && c.Tower < .05, ["veil"] = c => c.Veil > .5 && c.Deck < .1 && c.Tower < .05, ["front"] = c => c.Deck > .92 && c.Rain is > .2 and < .7 && c.Tower < .1, ["shower"] = c => c.Tower > .5 && c.Rain > .15 && c.Deck < .2 };
+    /// <summary>The next sky of a kind in the weather that this world really has, for pictures and for other mods that draw the sky: find clear, veil, front or shower. Worked out from the air model where the player stands, within the next year, between ten and four, and so that it still holds twenty minutes later. The time in between passes at once.</summary>
+    void Find(string[] a)
+    {
+        if (a.Length != 1 || !skiesOf.TryGetValue(a[0], out var fits)) { Say("FAIL find " + string.Join(", ", skiesOf.Keys)); bad++; return; }
+        Only(null); var w = Weather.Server; var p = sapi.World.AllOnlinePlayers[0].Entity.Pos; var cal = sapi.World.Calendar; double rain = World.GetClimateAt(p.AsBlockPos, EnumGetClimateMode.WorldGenValues).Rainfall, day = cal.HoursPerDay, from = Now; bool At(double t) => fits(w.Cover(p.X, p.Z, t, rain));
+        for (double t = from + .02; t < from + cal.DaysPerYear; t += 1 / 144.0) { double hour = t % 1 * 24; if (hour is < 10 or > 16 || !At(t) || !At(t + 1 / 144.0) || !At(t + 2 / 144.0)) continue; cal.Add((float)((t + 1 / 144.0 - from) * day)); Say($"FOUND {a[0]} after {N(t - from)} days"); SayHere(a); return; }
+        Say($"FAIL no {a[0]} here within a year"); bad++;
     }
     (int X, int Z)? found;
     /// <summary>The two sides of a range in a west wind: range find, then range west and range east. The air is the same at both, only the land is not.</summary>
