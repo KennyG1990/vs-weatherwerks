@@ -1,4 +1,4 @@
-using System; using System.Linq; using System.Reflection;
+using System; using System.IO; using System.Linq; using System.Reflection;
 using Vintagestory.API.Common; using Vintagestory.API.MathTools; using Vintagestory.API.Server; using Vintagestory.GameContent.Mechanics; using WeatherWerks; using WeatherWerks.Air;
 
 public sealed partial class Robot
@@ -15,5 +15,15 @@ public sealed partial class Robot
             for (int i = 0; i < 2; i++) { var m = World.GetBlockEntity(spots[i]).GetBehavior<BEBehaviorWindmillRotor>(); typeof(BEBehaviorWindmillRotor).GetMethod("CheckWindSpeed", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(m, new object[] { 1f }); got[k, i] = (double)typeof(BEBehaviorWindmillRotor).GetField("windSpeed", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(m); }
         }
         Check(got[0, 0] > 2 * got[0, 1] && got[1, 1] > 2 * got[1, 0], $"in a west wind the mill facing east works with {N(got[0, 0], "0.00")} and the one facing north with {N(got[0, 1], "0.00")}, in a south wind {N(got[1, 0], "0.00")} and {N(got[1, 1], "0.00")}"); foreach (var s in spots) World.SetBlock(0, s); Only(null);
+    }
+
+    /// <summary>The hooks for the player's side find their places in the game's code. That can be seen without a player.</summary>
+    void HooksFit(string[] a)
+    {
+        var hooks = typeof(Weather).Assembly.GetType("WeatherWerks.Hooks"); string why = ""; int before = HarmonyLib.Harmony.GetAllPatchedMethods().Count(), after = 0;
+        try { hooks.GetMethod("In").Invoke(null, new object[] { true }); after = HarmonyLib.Harmony.GetAllPatchedMethods().Count(); } catch (Exception e) { why = (e.InnerException ?? e).ToString(); }
+        hooks.GetMethod("Out").Invoke(null, null); Check(why == "" && after >= before + 9, $"the hooks for the player's side fit this version of the game, {after - before} places {why}");
+        // The line of the shader that lets plants lean is there once, as the hook expects.
+        string file = Path.Combine(AppContext.BaseDirectory, "assets/game/shaderincludes/vertexwarp.vsh"), text = File.Exists(file) ? File.ReadAllText(file) : ""; Check(text.Split("worldPos.x += bend + strength *").Length == 2 && text.Contains("uniform float windSpeed;"), "the line of the shader for plants is as expected");
     }
 }

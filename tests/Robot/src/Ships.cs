@@ -7,12 +7,15 @@ public sealed partial class Robot
     void Ships(string[] a)
     {
         var atlas = sapi.ModLoader.Systems.FirstOrDefault(s => s.GetType().Name == "AtlasPhysicsModSystem" && s.GetType().GetField("seaWindX", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) != null); if (atlas == null) { Check(false, "Atlas Core is there"); return; }
-        Later("ships"); double Sea(string f) => Convert.ToDouble(atlas.GetType().GetField(f, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(atlas)); var turns = new Queue<(double, double, string)>(new[] { (2100.0, 0.0, "east of the low"), (0.0, -2100.0, "north of it"), (-2100.0, 0.0, "west of it"), (0.0, 2100.0, "south of it") }); int right = 0; string saw = "";
+        Later("ships"); double Sea(string f) => Convert.ToDouble(atlas.GetType().GetField(f, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(atlas)); var turns = new Queue<(double, double, string)>(new[] { (2100.0, 0.0, "east of the low"), (0.0, -2100.0, "north of it"), (-2100.0, 0.0, "west of it"), (0.0, 2100.0, "south of it") }); int right = 0, carried = 0; string saw = "", how = "";
         void Next()
         {
-            if (turns.Count == 0) { Check(right == 4, "the waves run with the wind on all four sides of a low:" + saw); Only(null); Finish(); return; }
+            if (turns.Count == 0) { Check(right == 4, "the waves run with the wind on all four sides of a low:" + saw); Check(carried == 4, "a crate let go high up is carried off by the wind on all four sides:" + how); Only(null); Finish(); return; }
             var (dx, dz, name) = turns.Dequeue(); Only(new[] { new Whirl { X = Spawn.X - dx, Z = Spawn.Z - dz, Born = Now - 45, Life = 100, Depth = -25, Size = 420, Pole = -1 } });
-            sapi.Event.RegisterCallback(_ => { var w = World.GetWindSpeedAt(new Vec3d(Spawn.X, World.GetRainMapHeightAt((int)Spawn.X, (int)Spawn.Z) + 2, Spawn.Z)); double x = Sea("seaWindX"), z = Sea("seaWindZ"), s = Math.Sqrt(x * x + z * z), cos = s < .01 ? 0 : (x * w.X + z * w.Z) / s / Math.Sqrt(w.X * w.X + w.Z * w.Z); if (cos > .97) right++; saw += $" {name} {N(s)} m/s, {N(Math.Acos(Math.Min(1, cos)) * 180 / Math.PI, "0")} degrees apart;"; Next(); }, 6000);
+            sapi.Event.RegisterCallback(_ => { var w = World.GetWindSpeedAt(new Vec3d(Spawn.X, World.GetRainMapHeightAt((int)Spawn.X, (int)Spawn.Z) + 2, Spawn.Z)); double x = Sea("seaWindX"), z = Sea("seaWindZ"), s = Math.Sqrt(x * x + z * z), cos = s < .01 ? 0 : (x * w.X + z * w.Z) / s / Math.Sqrt(w.X * w.X + w.Z * w.Z); if (cos > .97) right++; saw += $" {name} {N(s)} m/s, {N(Math.Acos(Math.Min(1, cos)) * 180 / Math.PI, "0")} degrees apart;";
+                // And a crate let go high up is carried off by the wind.
+                var from = new BlockPos((int)Spawn.X, World.GetRainMapHeightAt((int)Spawn.X, (int)Spawn.Z) + 100, (int)Spawn.Z, 0); World.SetBlock(Block("game:planks-oak-ud"), from); dynamic api = ((dynamic)atlas).Api; dynamic crate = api.Assemble("weather crate", new[] { from.Copy() });
+                sapi.Event.RegisterCallback(_ => { Vec3d v = crate.LinearVelocity, at = crate.Position; var u = World.GetWindSpeedAt(at); double go = Math.Sqrt(v.X * v.X + v.Z * v.Z), same = go < .05 ? 0 : (v.X * u.X + v.Z * u.Z) / go / Math.Sqrt(u.X * u.X + u.Z * u.Z); if (same > .9) carried++; how += $" {name} {N(go)} m/s sideways after three seconds, {N(Math.Acos(Math.Min(1, same)) * 180 / Math.PI, "0")} degrees from the wind;"; api.RemoveBody((Guid)crate.Id); Next(); }, 3000); }, 6000);
         }
         Next();
     }

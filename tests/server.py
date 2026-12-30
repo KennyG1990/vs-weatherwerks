@@ -40,7 +40,7 @@ def report(name, s, ok, rc, seen=0):
 def main(parts):
     mods = build.build(robot=True); good = True
     if "low" in parts:
-        s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("hang"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
+        s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("hang"); ok = ok and s.ask("hooks"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
         ok = s.start() and s.ask("keep"); rc = s.stop(); good &= report("after a restart", s, ok, rc)
         o = Server("seed", mods, seed="72"); shutil.copyfile(s.data / "kept.txt", o.data / "kept.txt"); ok = o.start() and o.ask("keep"); rc = o.stop(); good &= report("another seed", o, ok, rc)
         if good: [shutil.rmtree(x.data, ignore_errors=True) for x in (s, o)]
