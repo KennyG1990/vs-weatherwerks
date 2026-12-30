@@ -35,19 +35,28 @@ namespace WeatherWerks
         public void Dispose() => api.Event.UnregisterGameTickListener(listener);
 
         /// <summary>Metres a second from which on the wind takes a block. Nothing for what it never takes.</summary>
-        internal static float Holds(Block b)
+        public static float Holds(Block b, int all)
+        {
+            float h = Holds(b); return h > 1000 ? all > 2 ? h - 1000 : 0 : h < 0 ? all > 1 ? -h : 0 : all > 0 ? h : 0;
+        }
+        // Below zero: a light thing and no plant. Above a thousand: only where everything may go.
+        static float Holds(Block b)
         {
             if (b?.Code == null || b.Id == 0) return 0; string p = b.Code.Path; if (b is BlockCrop) return 24; if (p.StartsWith("sapling-")) return 34;
             if (p.StartsWith("hay") || p.Contains("thatch") || p.StartsWith("slantedroofing") && (p.Contains("reed") || p.Contains("hay") || p.Contains("papyrus"))) return -34; if (p.StartsWith("paperlantern")) return -28;
-            if (b.BlockMaterial == EnumBlockMaterial.Cloth) return -36; if (b.BlockMaterial == EnumBlockMaterial.Glass) return -48;
+            if (b.BlockMaterial == EnumBlockMaterial.Cloth) return -36; if (Glass(b)) return -48;
             return b.BlockMaterial == EnumBlockMaterial.Wood && (p.Contains("fence") || p.StartsWith("sign") || p.StartsWith("ladder") || p.StartsWith("slantedroofing")) ? 1050 : 0;          // everything: 50
         }
-        void Weigh() { var all = api.World.Blocks; holds = new float[all.Count]; allowed = Allowed(api); for (int i = 0; i < all.Count; i++) { float h = Holds(all[i]); holds[i] = h == 0 ? 0 : h > 1000 ? allowed > 2 ? h - 1000 : 0 : h < 0 ? allowed > 1 ? -h : 0 : allowed > 0 ? h : 0; } }
+        void Weigh() { var all = api.World.Blocks; holds = new float[all.Count]; allowed = Allowed(api); for (int i = 0; i < all.Count; i++) holds[i] = Holds(all[i], allowed); }
+        /// <summary>Panes and blocks of glass. The game also counts a cactus as glass.</summary>
+        public static bool Glass(Block b) => b.BlockMaterial == EnumBlockMaterial.Glass && b.Code.Path.Contains("glass");
+        /// <summary>The other world of the story has weather of its own.</summary>
+        internal static bool Here(EntityPos p) => p.Dimension != Vintagestory.API.Config.Dimensions.AltWorld;
 
         void Tick(float dt)
         {
             // In fair weather only this: once in five seconds, how hard it blows where each player is.
-            if (--wait <= 0) { wait = 20; if (holds == null) Weigh(); outside.Clear(); if (allowed > 0) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Math.Max(Blows(e.X, e.Z), weather.Hail(e.X, e.Z) > .3 ? Rises + .1 : 0) is var v && v > Rises) outside.Add((e, v)); }
+            if (--wait <= 0) { wait = 20; if (holds == null) Weigh(); outside.Clear(); if (allowed > 0) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Here(e) && Math.Max(Blows(e.X, e.Z), weather.Hail(e.X, e.Z) > .3 ? Rises + .1 : 0) is var v && v > Rises) outside.Add((e, v)); }
             if (outside.Count == 0) return; long t = System.Diagnostics.Stopwatch.GetTimestamp(); int looks = Math.Min(Each, All / outside.Count); if (looks < 1) looks = 1; int done = 0;
             for (int k = dice.Next(outside.Count), n = outside.Count; n > 0 && done < All; n--, k++) { var (e, v) = outside[k % outside.Count]; Look(e.X, e.Z, v, looks, .25 * Each / looks * Math.Max(1, outside.Count * looks / (double)All)); done += looks; }
             Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
@@ -67,11 +76,11 @@ namespace WeatherWerks
             for (int i = 0; i < looks; i++)
             {
                 int bx = (int)x + dice.Next(-Around, Around + 1), bz = (int)z + dice.Next(-Around, Around + 1), y = a.GetRainMapHeightAt(bx, bz); if (y <= 0) continue; var b = a.GetBlock(at.Set(bx, y, bz)); float hold = b.Id < holds.Length ? holds[b.Id] : 0;
-                // The rain falls through crops, so the map names the ground they stand on.
+                // What the rain falls through, the map does not name. It stands one higher.
                 if (hold == 0) { b = a.GetBlock(at.Set(bx, y + 1, bz)); if (b.Id == 0 || (hold = b.Id < holds.Length ? holds[b.Id] : 0) == 0) continue; y++; }
-                double wind = gusts <= hold ? 0 : gusts * weather.Shelter(bx + .5, y, bz + .5);
+                double wind = gusts <= hold ? 0 : gusts * weather.Shelter(bx + .5, y + 1, bz + .5);          // from its top, so that plants of one field do not hide each other
                 // Hail comes from above, no wall keeps it off. It beats down crops and breaks the glass of a roof.
-                if ((b is BlockCrop || hold >= 48) && weather.Hail(bx, bz) is > .3 and var hail) wind = Math.Max(wind, hold * (1 + .35 * hail)); if (wind <= hold) continue;
+                if ((b is BlockCrop || Glass(b)) && weather.Hail(bx, bz) is > .3 and var hail) wind = Math.Max(wind, hold * (1 + .35 * hail)); if (wind <= hold) continue;
                 // Twice the wind, four times the push. At half as much again as it bears a thing is gone in some minutes.
                 double push = wind * wind / (hold * hold) - 1; if (dice.NextDouble() > push * .1 * weight * 4 || Kept(at)) continue; a.BreakBlock(at, null, b is BlockCrop ? .3f : .6f); Took++;
             }
@@ -84,7 +93,7 @@ namespace WeatherWerks
         {
             static bool Prefix(Entity entity, Vec3d ___windForce)
             {
-                if (entity is not EntityPlayer) return true; var w = Weather.Of(entity.Api); if (w == null || Allowed(entity.Api) == 0) return true; ___windForce.Set(0, 0, 0); if (!entity.Alive) return false; var p = entity.Pos; w.Wind(p.X, p.Y + 1, p.Z, out double e, out double s);
+                if (entity is not EntityPlayer || !Here(entity.Pos)) return true; var w = Weather.Of(entity.Api); if (w == null || Allowed(entity.Api) == 0) return true; ___windForce.Set(0, 0, 0); if (!entity.Alive) return false; var p = entity.Pos; w.Wind(p.X, p.Y + 1, p.Z, out double e, out double s);
                 double v = Math.Sqrt(e * e + s * s); if (v < .8) return false; v *= w.Shelter(p.X, p.Y, p.Z); if (v < .8) return false; double f = Math.Min(.045, (v - .8) / 40) / Math.Sqrt(e * e + s * s); ___windForce.X = e * f; ___windForce.Z = s * f; return false;
             }
         }
@@ -110,7 +119,8 @@ namespace WeatherWerks
         /// <summary>From gusts of 34 metres a second along its axle a mill loses its sails, one after the other. Whoever saw the storm coming took them in.</summary>
         internal static void Sails(BEBehaviorWindmillRotor mill, double along)
         {
-            double gust = along * Sky.GameWind * Gusts; if (gust < 34 || mill.Api is not ICoreServerAPI api || mill.SailLength <= 0 || Allowed(api) < 2 || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
+            double gust = along * Sky.GameWind * Gusts; if (gust < 34 || mill.Api is not ICoreServerAPI api || mill.SailLength <= 0 || Allowed(api) < 2 || Weather.Server is not { } w) return;
+            var p = mill.Blockentity.Pos; if (p.dimension == 0) gust *= w.Shelter(p.X + .5, p.Y, p.Z + .5); if (gust < 34 || w.Force.Kept(p) || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
             var stack = (ItemStack)Stack.Invoke(mill, null); Length(mill)--; if (stack != null) api.World.SpawnItemEntity(stack.Clone(), mill.Blockentity.Pos); api.World.PlaySoundAt(new AssetLocation("game:sounds/effect/clothrip"), mill.Blockentity.Pos, 0, null, true, 32); mill.Blockentity.MarkDirty(true); mill.Network?.updateNetwork(0);
         }
         static readonly System.Reflection.MethodInfo Stack = AccessTools.PropertyGetter(typeof(BEBehaviorWindmillRotor), "SailStack"); static readonly AccessTools.FieldRef<BEBehaviorWindmillRotor, int> Length = AccessTools.FieldRefAccess<BEBehaviorWindmillRotor, int>("sailLength");

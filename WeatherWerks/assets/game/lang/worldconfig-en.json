@@ -2,7 +2,7 @@
   "worldattribute-weatherwerksClimate": "Climate of new land by real causes",
   "worldattribute-weatherwerksClimate-desc": "Deserts, rain forests and wet coasts lie where latitude, prevailing winds, seas and mountains put them. Land that has been made already does not change.",
   "worldattribute-weatherwerksStorm": "What a storm tears down",
-  "worldattribute-weatherwerksStorm-desc": "Light things: crops, thatch, cloth, glass and the sails of mills. Everything: also fences, signs and wooden roofs. What stands in the lee of a wall or a hill is safe. With Nothing the wind does not push players either.",
+  "worldattribute-weatherwerksStorm-desc": "Light things: crops, thatch, cloth, glass and the sails of mills, and a tornado throws creatures and players about. Everything: also fences, signs, ladders and wooden roofs, and a tornado takes planks. What stands in the lee of a wall or a hill is safe. With Nothing the wind does not push players either.",
   "worldconfig-weatherwerksStorm-Nothing": "Nothing",
   "worldconfig-weatherwerksStorm-Plants": "Plants",
   "worldconfig-weatherwerksStorm-Light things": "Light things",

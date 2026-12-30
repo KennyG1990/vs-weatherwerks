@@ -20,16 +20,22 @@ namespace WeatherWerks
 
         void Tick(float dt)
         {
-            if (--wait <= 0) { wait = 50; near.Clear(); if (Force.Allowed(api) > 0) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e) { int n = weather.Sky.Twisters(e.X, e.Z, weather.Now, 260, found); for (int i = 0; i < n && near.Count < Most; i++) if (!near.Contains(found[i])) near.Add(found[i]); } }
+            // What holds how fast is looked up once, right after the start and not when the first one comes.
+            if (loose == null) Weigh();
+            if (--wait <= 0) { wait = 50; near.Clear(); if (Force.Allowed(api) > 1) foreach (var p in api.World.AllOnlinePlayers) if (p.Entity?.Pos is { } e && Force.Here(e)) { int n = weather.Sky.Twisters(e.X, e.Z, weather.Now, 260, found); for (int i = 0; i < n && near.Count < Most; i++) if (!near.Contains(found[i])) near.Add(found[i]); } }
             if (near.Count == 0) return; long t = System.Diagnostics.Stopwatch.GetTimestamp(); beat++;
             foreach (var w in near) { Throw(w, Math.Min(dt, .25f)); if (beat % 3 == 0) Tear(w); } Spent += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
         }
 
-        /// <summary>Animals and things that lie about. Players are moved on their own computer.</summary>
+        /// <summary>Animals and things that lie about, but not a trader or what is his. Players are moved on their own computer. Whoever sits on a mount in it is thrown off first.</summary>
         public void Throw(Twister w, float dt)
         {
             double now = weather.Now; if (w.Power(now) <= 0) return; w.Where(now, out double x, out double z); int y = api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z); if (y <= 0) return;
-            foreach (var e in api.World.GetEntitiesAround(new Vec3d(x, y + 15, z), (float)(4 * w.Core), 60, e => e is EntityItem || e is EntityAgent && e is not EntityPlayer)) Pull(api, weather, w, e, now, dt);
+            foreach (var e in api.World.GetEntitiesAround(new Vec3d(x, y + 18, z), (float)(3 * w.Core), 22, e => e is EntityItem or EntityAgent && Force.Here(e.Pos)))
+            {
+                if (e is EntityPlayer me) { if (me.MountedOn == null || me.Player?.WorldData.CurrentGameMode != EnumGameMode.Survival) continue; double ex = 0, ez = 0, up = 0; w.AddTo(e.Pos.X, e.Pos.Z, now, 1, ref ex, ref ez, ref up); if (ex * ex + ez * ez + up * up > 45 * 45) me.TryUnmount(); continue; }
+                if (!weather.Force.Kept(at.Set((int)e.Pos.X, (int)e.Pos.Y, (int)e.Pos.Z))) Pull(api, weather, w, e, now, dt);
+            }
         }
 
         /// <summary>One body in the wind of the tornado. 70 metres a second carry it along with 12 blocks a second. What is under a roof or in a hole is left alone.</summary>
@@ -40,16 +46,18 @@ namespace WeatherWerks
         }
 
         /// <summary>Metres a second that it takes to tear a block loose. Nothing for what stays.</summary>
-        float Loose(Block b)
+        public static float Loose(Block b, int all)
         {
-            int all = Force.Allowed(api); if (b?.Code == null || b.Id == 0 || all == 0) return 0; float storm = Math.Abs(Force.Holds(b)); if (storm > 1000) storm = all > 1 ? storm - 1000 : 0; else if (storm > 0 && all == 1 && Force.Holds(b) < 0) storm = 0; if (storm > 0) return storm;
-            if (b.BlockMaterial == EnumBlockMaterial.Leaves) return 40; if (b.BlockMaterial == EnumBlockMaterial.Plant && b.Replaceable > 500) return 28; string p = b.Code.Path; return all > 2 && b.BlockMaterial == EnumBlockMaterial.Wood && !p.StartsWith("log") ? 62 : 0;
+            if (b?.Code == null || b.Id == 0 || all < 2) return 0; float storm = Force.Holds(b, all); if (storm > 0) return storm;
+            if (b.BlockMaterial == EnumBlockMaterial.Leaves) return 40; if (b.BlockMaterial == EnumBlockMaterial.Plant && b.Replaceable > 500) return 28; string p = b.Code.Path; return all > 2 && b.EntityClass == null && (p.StartsWith("planks-") || p.StartsWith("plankslab-") || p.StartsWith("plankstairs-")) ? 62 : 0;
         }
+
+        void Weigh() { int all = Force.Allowed(api); loose = new float[api.World.Blocks.Count]; for (int i = 0; i < loose.Length; i++) loose[i] = Loose(api.World.Blocks[i], all); }
 
         /// <summary>A few looks at what stands on top within the strong wind, and at most four blocks torn.</summary>
         public void Tear(Twister w)
         {
-            var a = api.World.BlockAccessor; double now = weather.Now; w.Where(now, out double x, out double z); if (loose == null) { loose = new float[api.World.Blocks.Count]; for (int i = 0; i < loose.Length; i++) loose[i] = Loose(api.World.Blocks[i]); }
+            var a = api.World.BlockAccessor; double now = weather.Now; w.Where(now, out double x, out double z); if (loose == null) Weigh();
             for (int i = 0, broke = 0; i < Looks && broke < Breaks; i++)
             {
                 double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2, bx = x + r * Math.Cos(turn), bz = z + r * Math.Sin(turn); int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) continue; double e = 0, s = 0, up = 0; w.AddTo(bx, bz, now, 1, ref e, ref s, ref up); double v = Math.Sqrt(e * e + s * s + up * up);

@@ -23,8 +23,8 @@ WeatherWerks throws out the game's random weather and puts air in its place. Air
 - **Storms with a reason, and with teeth.** Typhoons grow over warm seas and have a calm eye. Tornadoes hang from the worst thunderclouds and throw about whatever is not under a roof. Hail, blizzards, a drought that outlasts your cistern. All of them announce themselves to those who look up.
 - **Shelter counts.** A storm takes crops, thatch, glass and the sails you forgot to furl. Behind a wall, a wood or a hill they stay. Cold wind takes your warmth by the same table your weather service uses.
 - **Seven instruments to build.** Barometer, barograph, thermometer, hygrometer, wind vane, windsock, rain gauge. They do not predict anything. You do.
-- **Your farm is safe.** Over a year the temperature, the frost and the rain are what your climate always had. They just come for a reason.
-- **Your server gets faster.** With land loaded in 20 places the weather costs under 0.01 ms a tick. The game's own takes 0.3.
+- **Your farm keeps its climate.** Over a year the temperature, the frost and the rain are what they always were. They just come for a reason.
+- **Your server gets faster.** With 20 places loaded far apart, fields and mills in all of them and our other mods running, the weather costs about 0.015 ms a tick, 0.04 in the worst storm. The game's own takes ten times as much, 0.15 to 0.2, on a fair day.
 
 ---
 
@@ -98,7 +98,7 @@ On the southern half of the world north and south change places, and the low is 
 | 34 m/s | Hay, thatch, cloth, the sails of a mill |
 | 48 m/s | Glass |
 
-What stands in the lee, under a roof, is reinforced or belongs to a trader stays. In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
+What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A tornado also takes leaves and wild plants. In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
 
 **Too rough for you?** When you create or edit the world, set **What a storm tears down** to Nothing, Plants, Light things or Everything.
 
@@ -111,7 +111,7 @@ What stands in the lee, under a roof, is reinforced or belongs to a trader stays
 You can put WeatherWerks into a world that you already have.
 
 - **Weather, wind and clouds** change at once, everywhere.
-- **Land that exists stays as it is.** Terrain, plants, farms, climate: nothing in it is touched.
+- **Land that exists stays as it is.** Its terrain and its climate do not change. A storm can take light things there like anywhere else, unless you [turn that off](#when-it-gets-rough) first.
 - **The new climates** with their deserts and rain forests are only in land that nobody has visited yet. Next to your old land they begin softly. To see them from the first step, start a new world.
 - Do you want the game's own climates in new land too? Turn off **Climate of new land by real causes** when you create or edit the world.
 - **You can take the mod out again.** The world goes on with the game's own weather. Take your instruments down first: one that still hangs somewhere turns into a block with a question mark, which you can break.

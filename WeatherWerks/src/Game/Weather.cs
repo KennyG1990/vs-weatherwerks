@@ -104,12 +104,13 @@ namespace WeatherWerks
             double days = Now, above = y - Math.Max(Sea, Api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)); if (above <= 0) return 0; ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w);
             double up = Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above); if (Twist(ref c) is { } t) { double e = 0, s = 0; t.AddTo(x, z, days, above, ref e, ref s, ref up); } return up / Sky.GameWind;
         }
-        static readonly int[] upwind = { 2, 4, 7, 11, 17, 26 };
-        /// <summary>How much of the wind gets to somebody or something here, 0 to 1: less under a roof, and less behind a wall, a wood or a hill, up to ten times as far away as it is high.</summary>
+        // Every block near by, or a thin wall would fall between two looks. Further off it is woods and hills that count, and those are thick.
+        static readonly int[] upwind = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 23, 26 };
+        /// <summary>How much of the wind gets to somebody or something here, 0 to 1: less under a roof, and less behind a wall, a wood or a hill, up to ten times as far away as it is high, and most of it up to four times, as behind a windbreak outdoors.</summary>
         public double Shelter(double x, double y, double z)
         {
             var a = Api.World.BlockAccessor; double left = a.GetRainMapHeightAt((int)x, (int)z) > y + 1.2 ? .3 : 1, hide = 0; Wind(x, y + 1, z, out double e, out double s); double v = Math.Sqrt(e * e + s * s); if (v < .05) return left; e /= v; s /= v;
-            foreach (int far in upwind) { double high = a.GetRainMapHeightAt((int)(x - e * far), (int)(z - s * far)) + 1 - y; if (high > .5) hide = Math.Max(hide, Sums.Clamp01((10 * high / far - 1) / 4)); }
+            foreach (int far in upwind) { if (hide >= 1) break; double high = a.GetRainMapHeightAt((int)(x - e * far), (int)(z - s * far)) + 1 - y; if (high > .5) hide = Math.Max(hide, Sums.Clamp01((10 * high / far - 1) / 1.5)); }
             return left * (1 - .8 * hide);
         }
         public double Strength(double x, double y, double z, bool twister = true) { Wind(x, y, z, out double e, out double s, twister); return Math.Sqrt(e * e + s * s); }

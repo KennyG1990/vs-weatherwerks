@@ -17,7 +17,7 @@ namespace WeatherWerks
         public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.Opaque, "weatherwerks-funnel"); }
         public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.Opaque); mesh?.Dispose(); skin?.Dispose(); roar?.Stop(); roar?.Dispose(); mesh = null; skin = null; roar = null; }
 
-        void Look(float _) { var p = api.World.Player?.Entity?.Pos; count = p == null ? 0 : weather.Sky.Twisters(p.X, p.Z, weather.Now, 1200, list); if (count == 0 && roar != null && loud < .01f) { roar.Stop(); roar.Dispose(); roar = null; } }
+        void Look(float _) { var p = api.World.Player?.Entity?.Pos; count = p == null || !Force.Here(p) ? 0 : weather.Sky.Twisters(p.X, p.Z, weather.Now, 1200, list); if (count == 0 && roar != null && loud < .01f) { roar.Stop(); roar.Dispose(); roar = null; } }
 
         void Feel(float dt)
         {
@@ -25,7 +25,7 @@ namespace WeatherWerks
             for (int i = 0; i < count; i++)
             {
                 var w = list[i]; double p = w.Power(now); if (p <= 0) continue; w.Where(now, out double x, out double z); double far = Math.Sqrt((x - me.Pos.X) * (x - me.Pos.X) + (z - me.Pos.Z) * (z - me.Pos.Z)); want = Math.Max(want, (float)(p * Math.Pow(Math.Max(0, 1 - far / 320), 1.6) * (w.Spout ? .6 : 1)));
-                if (far < w.Reach && me.Alive && me.MountedOn == null && Force.Allowed(api) > 0 && api.World.Player.WorldData.CurrentGameMode == EnumGameMode.Survival) Tornado.Pull(api, weather, w, me, now, Math.Min(dt, .1f)); if (far < 350) Dust(w, x, z, p, dt);
+                if (far < w.Reach && me.Alive && me.MountedOn == null && Force.Allowed(api) > 1 && Force.Here(me.Pos) && api.World.Player.WorldData.CurrentGameMode == EnumGameMode.Survival) Tornado.Pull(api, weather, w, me, now, Math.Min(dt, .1f)); if (far < 350) Dust(w, x, z, p, dt);
             }
             if (want > 0 && roar == null) { roar = api.World.LoadSound(new SoundParams { Location = new AssetLocation("game:sounds/weather/wind-leafless.ogg"), ShouldLoop = true, RelativePosition = true, Position = new Vec3f(), DisposeOnFinish = false, Volume = 0, Pitch = .5f, SoundType = EnumSoundType.Weather }); roar?.Start(); }
             loud += (want - loud) * Math.Min(1, dt * 1.5f); roar?.SetVolume(loud);

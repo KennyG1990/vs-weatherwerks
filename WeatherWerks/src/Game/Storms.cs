@@ -20,7 +20,7 @@ namespace WeatherWerks
             var all = api.World.AllOnlinePlayers; var r = api.World.Rand;
             for (int i = 0; i < all.Length; i++)
             {
-                var p = all[i].Entity?.Pos; if (p == null || r.NextDouble() > Rate * dt) continue;
+                var p = all[i].Entity?.Pos; if (p == null || !Force.Here(p) || r.NextDouble() > Rate * dt) continue;
                 // Friends who stand together share their storm.
                 bool shared = false; for (int j = 0; j < i && !shared; j++) shared = all[j].Entity?.Pos is { } q && Math.Abs(q.X - p.X) < 200 && Math.Abs(q.Z - p.Z) < 200; if (shared) continue;
                 double x = p.X + (r.NextDouble() - .5) * 400, z = p.Z + (r.NextDouble() - .5) * 400; var at = new BlockPos((int)x, weather.Sea, (int)z, 0); if (api.World.BlockAccessor.GetMapChunkAtBlockPos(at) == null || weather.Thunder(x, z) < r.NextDouble()) continue;

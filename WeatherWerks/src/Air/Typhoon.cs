@@ -90,7 +90,9 @@ namespace WeatherWerks.Air
                             double a = Next(ref h), b = Next(ref h), c = Next(ref h), d = Next(ref h), e = Next(ref h), sz = (row + a) * StormRow, day = 86.4 / Globe.KmPerBlock * Globe.Haste; var here = Globe.Degrees(sz); if (Math.Abs(here.V) is > 19 or < 7) continue;
                             s = new Typhoon { Born = (life - start) * StormLife, Life = StormLife, X = (slot + b) * StormSlot, Z = sz, Pole = -Globe.Half(here), West = (4 + 3 * c) * day, Up = (3.5 + 3.5 * d) * day, Side = (4 + 8 * e) * day };
                             // Only one that comes this way is worth a look at the land under it.
-                            if (Apart(s, x, z, t) > half) continue; if (!s.Live(Globe, Land)) { if (storms.Count > Kept) storms.Clear(); storms[(row, slot, life)] = null; continue; } if (storms.Count > Kept) storms.Clear(); storms[(row, slot, life)] = s;
+                            if (Apart(s, x, z, t) > half) continue; int before = stormAge; bool lives = s.Live(Globe, Land); if (storms.Count > Kept) storms.Clear();
+                            // News of the land may have come in meanwhile. Then the answer is old and is not kept.
+                            if (before == stormAge) storms[(row, slot, life)] = lives ? s : null; if (!lives) continue;
                         }
                         if (Apart(s, x, z, t) < half && n.Storms < n.StormList.Length) n.StormList[n.Storms++] = s;
                     }

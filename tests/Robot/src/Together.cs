@@ -4,11 +4,12 @@ using HarmonyLib; using Vintagestory.API.Common; using Vintagestory.API.MathTool
 public sealed partial class Robot
 {
     // Every way into the weather that the game and the other mods use, timed from outside on the game's own thread.
-    static long clock, calls, start; static int deep, main;
-    static void Before() { if (Environment.CurrentManagedThreadId != main) return; if (deep++ == 0) start = Stopwatch.GetTimestamp(); }
-    static void After() { if (Environment.CurrentManagedThreadId != main) return; if (--deep == 0) { clock += Stopwatch.GetTimestamp() - start; calls++; } }
+    static readonly (double sum, int goes, double most, int with, int broke)[] parts = new (double, int, double, int, int)[3]; static int over;
+    static double clock, start; static long calls; static int deep, main;
+    static void Before() { if (Environment.CurrentManagedThreadId != main) return; if (deep++ == 0) start = Cpu.Now; }
+    static void After() { if (Environment.CurrentManagedThreadId != main) return; if (--deep == 0) { clock += Cpu.Now - start; calls++; } }
 
-    /// <summary>All mods of the family in one server, twenty places far apart, each with a field and a mill. First the game's own weather, then this one, then this one with a typhoon and a tornado over a place full of players. What the game's thread spends on weather, a tick.</summary>
+    /// <summary>All mods of the family in one server, twenty places far apart, each with a field and a mill. First the game's own weather, then this one, then this one with a typhoon and a tornado over a place full of players. What the game's thread spends on weather in a thirtieth of a second, which is a tick. A computer that is too busy makes fewer ticks, but a storm and a field go by the clock.</summary>
     void Together(string[] _)
     {
         Later("together"); main = Environment.CurrentManagedThreadId; var spots = new List<Vec3d>(); for (int i = 0; i < 20; i++) spots.Add(new Vec3d(Spawn.X + (i % 5 - 2) * 3000, 5, Spawn.Z + (i / 5 - 2) * 3000)); int left = spots.Count * 9; var h = new Harmony("robot-together");
@@ -21,15 +22,17 @@ public sealed partial class Robot
             var keep = Weather.Server; int ticks = 0; long listener = sapi.Event.RegisterGameTickListener(_ => ticks++, 1); var said = new List<(double ms, double calls)>(); double forces = 0, most = 0; long blow = 0; var center = spots[7];
             void Phase(int k)
             {
-                Weather.Server = k == 0 ? null : keep; keep.Forget(); if (k == 2) { Only(Array.Empty<Whirl>()); OnlyTyphoon(center.X, center.Z - 300, 65); OnlyTwist(center.X, center.Z, 75, 8); int beat = 0; blow = sapi.Event.RegisterGameTickListener(_ => { long t = Stopwatch.GetTimestamp(); var w = keep.Sky.OnlyTwister; keep.Tornado.Throw(w, .1f); if (++beat % 3 == 0) keep.Tornado.Tear(w); if (beat % 5 < 2) keep.Force.Look(center.X, center.Z, 50, 16); double ms = Stopwatch.GetElapsedTime(t).TotalMilliseconds; forces += ms; most = Math.Max(most, ms); }, 100); }
-                sapi.Event.RegisterCallback(_ => { clock = calls = 0; ticks = 0; forces = most = 0; double beside = keep.Beside; sapi.Event.RegisterCallback(_ =>
+                Weather.Server = k == 0 ? null : keep; keep.Forget(); if (k == 2) { Only(Array.Empty<Whirl>()); OnlyTyphoon(center.X, center.Z - 300, 65); OnlyTwist(center.X, center.Z, 75, 8); int beat = 0; blow = sapi.Event.RegisterGameTickListener(_ => { var w = keep.Sky.OnlyTwister; double ms = 0; void Part(int n, Action go) { int took = keep.Tornado.Took + keep.Force.Took; double t = Cpu.Now; go(); t = Cpu.Now - t; ms += t; parts[n].sum += t; parts[n].goes++; took = keep.Tornado.Took + keep.Force.Took - took; parts[n].broke += took; if (t > parts[n].most) { parts[n].most = t; parts[n].with = took; } } Part(0, () => keep.Tornado.Throw(w, .1f)); if (++beat % 3 == 0) Part(1, () => keep.Tornado.Tear(w)); if (beat % 5 < 2) Part(2, () => keep.Force.Look(center.X, center.Z, 50, 16)); forces += ms; most = Math.Max(most, ms); if (ms > 1) over++; }, 100); }
+                sapi.Event.RegisterCallback(_ => { clock = calls = 0; ticks = 0; forces = most = 0; over = 0; Array.Clear(parts); double beside = keep.Beside; var took = Stopwatch.StartNew(); sapi.Event.RegisterCallback(_ =>
                 {
-                    double ms = clock * 1000.0 / Stopwatch.Frequency / Math.Max(1, ticks), side = (keep.Beside - beside) / Math.Max(1, ticks), storm = forces / Math.Max(1, ticks); Say($"phase {k}: {N(ms, "0.0000")} ms a tick in {calls} questions, beside the game {N(side, "0.0000")}, storm {N(storm, "0.0000")} (longest {N(most, "0.00")}), {ticks} ticks"); said.Add((ms + side + storm, calls));
+                    double all = took.Elapsed.TotalSeconds * 30, ms = clock / all, side = (keep.Beside - beside) / all, storm = forces / all; Say($"phase {k}: {N(ms, "0.0000")} ms a tick in {calls} questions, beside the game {N(side, "0.0000")}, storm {N(storm, "0.0000")} (longest {N(most, "0.00")}), {N(ticks / took.Elapsed.TotalSeconds)} ticks a second, {N(clock * 1000 / Math.Max(1, calls), "0.0")} microseconds a question"); said.Add((ms + side + storm, calls));
+                    if (k == 2) for (int i = 0; i < 3; i++) Say($"  {new[] { "throwing", "tearing", "storm" }[i]}: {parts[i].goes} goes of {N(parts[i].sum / Math.Max(1, parts[i].goes), "0.000")} ms, {parts[i].broke} blocks, the longest {N(parts[i].most, "0.00")} with {parts[i].with} blocks" + (i == 2 ? $"; {over} times more than 1 ms at once" : ""));
                     if (k < 2) { Phase(k + 1); return; } sapi.Event.UnregisterGameTickListener(listener); sapi.Event.UnregisterGameTickListener(blow); h.UnpatchAll("robot-together"); OnlyTyphoon(0, 0, 0); OnlyTwist(0, 0, 0, 0); Only(null); Weather.Server = keep;
-                    Check(sapi.ModLoader.Mods.Count() >= 9, "mods: " + string.Join(", ", sapi.ModLoader.Mods.Select(m => m.Info.ModID))); Check(said[1].ms < .05, $"{fields} fields and {mills} mills at 20 places: {N(said[1].ms, "0.0000")} ms a tick, the limit is 0.05; the game's own weather {N(said[0].ms, "0.0000")}"); Check(said[2].ms < .05 && most < 5, $"with a typhoon and a tornado {N(said[2].ms, "0.0000")}, the longest single go {N(most, "0.00")} ms"); Finish();
+                    Check(sapi.ModLoader.Mods.Count() >= 9, "mods: " + string.Join(", ", sapi.ModLoader.Mods.Select(m => m.Info.ModID))); Check(said[1].ms < .05, $"{fields} fields and {mills} mills at 20 places: {N(said[1].ms, "0.0000")} ms a tick, the limit is 0.05; the game's own weather {N(said[0].ms, "0.0000")}"); Check(said[2].ms < .05 && most < 3, $"with a typhoon and a tornado {N(said[2].ms, "0.0000")}, the longest single go {N(most, "0.00")} ms"); Finish();
                 }, 20000); }, 4000);
             }
-            Phase(0);
+            // Fields that were just made catch up first. That is not what a server does all day.
+            sapi.Event.RegisterCallback(_ => Phase(0), 25000);
         }
         foreach (var s in spots) for (int i = 0; i < 9; i++) sapi.WorldManager.LoadChunkColumnPriority((int)s.X / 32 + i % 3 - 1, (int)s.Z / 32 + i / 3 - 1, new ChunkLoadOptions { KeepLoaded = true, OnLoaded = () => { if (--left == 0) sapi.Event.RegisterCallback(_ => Go(), 1000); } });
     }

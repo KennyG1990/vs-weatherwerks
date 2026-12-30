@@ -87,9 +87,11 @@ namespace WeatherWerks
         /// <summary>Millimetres of rain, or of melted snow, that fell in here since somebody emptied it. A rain of 1 is a downpour of 12 millimetres an hour. It holds 60.</summary>
         void Fill(Weather w)
         {
-            long hour = (long)(w.Now * 24); if (hour == summed || !Open) return; if (summed == long.MinValue || hour < summed || w.Now - since < 1 / 24.0) { sum = 0; summed = (long)(Math.Max(since, w.Now - 20) * 24); }
+            long hour = (long)(w.Now * 24); if (hour == summed) return; if (summed == long.MinValue || hour < summed || w.Now - since < 1 / 24.0) { sum = 0; summed = (long)(Math.Max(since, w.Now - Back) * 24); } if (!Open) { summed = hour; return; }          // nothing falls in under a roof
             double c = Api.World.BlockAccessor.GetClimateAt(Pos, EnumGetClimateMode.WorldGenValues)?.Rainfall ?? .5; for (int most = 500; summed < hour && most > 0; summed++, most--) sum = Math.Min(60, sum + 12 * w.Cover(Pos.X, Pos.Z, (summed + .5) / 24, c).Rain);
         }
+        /// <summary>It looks back so many days and no further.</summary>
+        const double Back = 20;
         public void Empty() { since = Api.World.Calendar.TotalDays; sum = 0; summed = (long)(since * 24); MarkDirty(); }
         public override void ToTreeAttributes(Vintagestory.API.Datastructures.ITreeAttribute tree) { base.ToTreeAttributes(tree); tree.SetDouble("since", since); }
         public override void FromTreeAttributes(Vintagestory.API.Datastructures.ITreeAttribute tree, IWorldAccessor world) { base.FromTreeAttributes(tree, world); double s = tree.GetDouble("since"); if (s != since) summed = long.MinValue; since = s; }
@@ -106,7 +108,7 @@ namespace WeatherWerks
                 case "barograph":
                     double p = Pressure(w, w.Now), low = p, high = p; int when = 0; for (int h = 1; h <= Hours; h++) { double q = Pressure(w, w.Now - h / 24.0); if (q < low) { low = q; when = h; } high = Math.Max(high, q); }
                     text.AppendLine(Lang.Get("weatherwerks:shows-pressure", Math.Round(p), Trend(p - Pressure(w, w.Now - 3 / 24.0)))); text.AppendLine(when == 0 ? Lang.Get("weatherwerks:shows-lowestnow", Math.Round(high)) : Lang.Get("weatherwerks:shows-threedays", Math.Round(high), Math.Round(low), when)); break;
-                case "raingauge": if (!Open) { text.AppendLine(Lang.Get("weatherwerks:shows-norain")); break; } Fill(w); text.AppendLine(Lang.Get("weatherwerks:shows-rain", sum.ToString("0", GlobalConstants.DefaultCultureInfo), Math.Round((w.Now - since) * 24))); break;
+                case "raingauge": if (!Open) { text.AppendLine(Lang.Get("weatherwerks:shows-norain")); break; } Fill(w); text.AppendLine(Lang.Get("weatherwerks:shows-rain", sum.ToString("0", GlobalConstants.DefaultCultureInfo), Math.Round(Math.Min(Back, w.Now - since) * 24))); break;
                 case "hygrometer": text.AppendLine(Lang.Get("weatherwerks:shows-humidity", Math.Round(100 * w.Humidity(Pos.X, Pos.Z, w.Now, Temperature)))); break;
                 case "thermometer": text.AppendLine(Lang.Get("weatherwerks:shows-temperature", Temperature.ToString("0.#", GlobalConstants.DefaultCultureInfo))); break;
                 default:
@@ -142,6 +144,6 @@ namespace WeatherWerks
         void Gone() { capi?.Event.UnregisterRenderer(this, EnumRenderStage.Opaque); moving = null; curve?.Dispose(); curve = null; }
         public override void OnBlockRemoved() { base.OnBlockRemoved(); Gone(); }
         public override void OnBlockUnloaded() { base.OnBlockUnloaded(); Gone(); }
-        public void Dispose() { }
+        public void Dispose() { curve?.Dispose(); curve = null; }
     }
 }

@@ -61,7 +61,7 @@ namespace WeatherWerks.Air
                 {
                     ulong h = Dice(Globe.Seed, row, slot, 5, 5); double start = Next(ref h); long life = (long)Math.Floor(at / CellLife + start); double age = at / CellLife + start - life; if (Math.Abs(age - MidAge) > HalfAge) continue;
                     h = Dice(Globe.Seed, row, slot, life, 9); double luck = Next(ref h); if (luck > Chance || n == into.Length) continue;
-                    if (!twisters.TryGetValue((row, slot, life), out var w)) { if (twisters.Count > 3000) twisters.Clear(); twisters[(row, slot, life)] = w = Made(row, slot, life, start, travel, luck / Chance, Next(ref h)); }
+                    if (!twisters.TryGetValue((row, slot, life), out var w)) { int before = stormAge; w = Made(row, slot, life, start, travel, luck / Chance, Next(ref h)); if (twisters.Count > 3000) twisters.Clear(); if (before == stormAge) twisters[(row, slot, life)] = w; }
                     if (w == null || w.Power(t) <= 0) continue; w.Where(t, out double wx, out double wz); if (Math.Abs(wx - x) < reach && Math.Abs(wz - z) < reach) into[n++] = w;
                 }
             }
