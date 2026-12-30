@@ -15,7 +15,7 @@ t0 = time.time(); logs = [run / "data/Logs/server-main.log", run / "data/Logs/cl
 def say(*a): print(f"[{time.time() - t0:4.0f}s]", *a, flush=True)
 def lines(): return [[l.split("[wt] ", 1)[1] for l in f.read_text("utf-8", "replace").splitlines() if "[wt] " in l] if f.exists() else [] for f in logs]          # of the server and of the player, each for itself
 def do(c, until=None, secs=60):
-    was = [len(f) for f in lines()]; h.api("command", {"text": c}); end = time.time() + secs
+    was = [len(f) for f in lines()]; h.api("command", {"text": c, "wait_ms": 60}); end = time.time() + secs
     while until and time.time() < end:
         new = [l for f, n in zip(lines(), was) for l in f[n:]]
         if any(until in l for l in new): [say(l[:400]) for l in new if not l.startswith("DONE")]; return new
@@ -75,15 +75,15 @@ def frames(name, secs=8): do(f".wtframes {name} {secs}", "FRAMES", secs + 25)
 # A player who looks at 90 degrees looks west, at 270 east. More than 0 is up. The tornado stands in the west.
 def twisters():
     """A tornado from far to over the player, what it does to a body and to things, a waterspout, hail, and a typhoon with its eye."""
-    do("/wt goto 42 0", "DONE", 150); do("/wt date 5.5 15", "DONE"); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); do(".wtlook 90 8"); time.sleep(2); frames("fair"); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(6); frames("front")
+    do(".wthud"); do("/wt open 42", "DONE", 150); do("/wt date 5.5 15", "DONE"); time.sleep(20); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); do(".wtlook 90 8"); time.sleep(2); frames("fair"); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(6); frames("front")
     for name, far in (("far", 260), ("near", 90), ("close", 45)): do(f"/wt twister {far} 0 75 8", "DONE"); time.sleep(2.5); shot(f"tornado-{name}", 90, 8, 1); shot(f"tornado-{name}-up", 90, 35, 1)
     do("/wt twister 70 0 75 0", "DONE"); do(".wtlook 90 8"); time.sleep(2.5); frames("tornado"); do("/wt twister 0 0 0 0", "DONE")
-    do("/gamemode survival"); do(".wtlook 90 12"); do("/wt twister 60 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), cb1.save_shot_fast(shots / f"tornado-over-{i}.png"), time.sleep(1.2)) for i in range(14)]
-    do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative"); do("/wt goto 42 0", "DONE", 150); do("/gamemode survival"); do("/wt cellar", "DONE"); do("/wt twister 30 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), time.sleep(2)) for _ in range(6)]; do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative")
-    do("/wt goto 42 0", "DONE", 150); do("/wt twister 70 0 40 4 0 1", "DONE"); time.sleep(2.5); shot("spout", 90, 8, 1); do("/wt twister 0 0 0 0", "DONE")
+    do("/gamemode survival"); do("/wt down", "DONE"); do(".wtlook 90 12"); do("/wt twister 60 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), cb1.save_shot_fast(shots / f"tornado-over-{i}.png"), time.sleep(1.2)) for i in range(14)]
+    do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative"); do("/wt open 42", "DONE", 150); do("/gamemode survival"); do("/wt cellar", "DONE"); do("/wt twister 30 0 75 8 5", "DONE"); [(do("/wt body", "BODY", 10), time.sleep(2)) for _ in range(6)]; do("/wt twister 0 0 0 0", "DONE"); do("/gamemode creative")
+    do("/wt open 40 sea", "DONE", 150); time.sleep(20); do("/wt twister 70 0 40 4 0 1", "DONE"); time.sleep(2.5); shot("spout", 90, 8, 1); shot("spout-up", 90, 30, 1); do("/wt twister 0 0 0 0", "DONE")
 def typhoon():
-    do("/wt goto 20 0", "DONE", 150); do("/wt date 8 12", "DONE")
-    for name, a in (("ahead", "420 0 65"), ("rain", "120 0 65"), ("wall", "46 0 65"), ("eye", "0 0 65")): do(f"/wt typhoon {a}", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsight", "SIGHT", 10); frames(f"typhoon-{name}", 6); shot(f"typhoon-{name}", 30, 0, 1); shot(f"typhoon-{name}-up", 30, 40, 1)
+    do("/wt open 20 sea", "DONE", 150); do("/wt date 8 12", "DONE"); time.sleep(20)
+    for name, a in (("ahead", "420 0 65"), ("rain", "120 0 65"), ("wall", "46 0 65"), ("eye", "0 0 65")): do(f"/wt typhoon {a}", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsight", "SIGHT", 10); frames(f"typhoon-{name}", 6); shot(f"typhoon-{name}", 90, 4, 1); shot(f"typhoon-{name}-up", 90, 40, 1)
     do("/wt typhoon 0 0 0", "DONE"); do("/wt real", "DONE")
 def ships():
     """With Atlas Core, Horizons & Hulls and its practice harbour, given in MORE."""

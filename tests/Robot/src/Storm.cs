@@ -6,7 +6,7 @@ public sealed partial class Robot
     /// <summary>A typhoon and no other weather, so many kilometres east and north of a place, with so many metres a second. Nothing takes it away.</summary>
     static void OnlyTyphoon(double x, double z, double strongest, double km = 200)
     {
-        foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyStorm = strongest <= 0 ? null : new Typhoon { X = x, Z = z, Born = s.Now - 500, Life = 1000, Pole = -Globe.Half(s.Sky.Globe.Degrees(z)) }.Hold(strongest); s.Forget(); } SkyView.Now?.Anew();
+        foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyStorm = strongest <= 0 ? null : new Typhoon { X = x, Z = z, Born = s.Now - 500, Life = 1000, Pole = -Globe.Half(s.Sky.Globe.Degrees(z)) }.Hold(strongest); s.Forget(); } Anew();
     }
 
     /// <summary>What a storm takes and what it leaves: a field in the open, one behind a wall, one under a roof.</summary>

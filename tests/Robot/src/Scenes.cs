@@ -30,6 +30,25 @@ public sealed partial class Robot
         Later(what); var e = sapi.World.AllOnlinePlayers[0].Entity; sapi.WorldManager.LoadChunkColumnPriority((x - 48) / 32, (z - 48) / 32, (x + 48) / 32, (z + 48) / 32, new ChunkLoadOptions { OnLoaded = () =>
         { int top = 0, w = Block("game:planks-oak-ud"); for (int i = -20; i <= 20; i++) for (int j = -20; j <= 20; j++) top = Math.Max(top, World.GetRainMapHeightAt(x + i, z + j)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) World.SetBlock(w, new BlockPos(x + i, top + 3, z + j, 0)); e.TeleportToDouble(x + .5, top + 4, z + .5); Say($"standing at {top + 4}, {N(top - sapi.World.SeaLevel, "0")} above the sea"); Finish(); } });
     }
+    /// <summary>To flat land with few trees near a latitude and a free view to the west: open degrees. With "sea" to a shore with the water in the west.</summary>
+    void Open(string[] a)
+    {
+        var w = Weather.Server; var g = w.Sky.Globe; bool sea = a.Length > 1; var e = sapi.World.AllOnlinePlayers[0].Entity; int row = (int)(Spawn.Z + (D(a[..1])[0] - g.Degrees(Spawn.Z).V) / g.Degrees(Spawn.Z).Z), cx = 0, cz = 0; double best = 1e9; LandMap.Server.Patient = true;
+        for (int i = -24; i <= 24; i++) for (int j = -3; j <= 3; j++)
+        {
+            double x = Spawn.X + i * 320, z = row + j * 320, rise = 0, wet = 0; w.Sky.Land.At(x, z, out double top, out double here); if (top < 1 || here > .25) continue; for (int k = 1; k <= 4; k++) { w.Sky.Land.At(x - k * 70, z, out double t, out double s); rise = Math.Max(rise, Math.Abs(t - top)); wet += s / 4; }
+            double score = rise + .4 * top + 40 * World.GetClimateAt(new BlockPos((int)x, sapi.World.SeaLevel, (int)z, 0), EnumGetClimateMode.WorldGenValues).ForestDensity + (sea ? 80 * (1 - wet) : 40 * wet); if (score < best) { best = score; cx = (int)x; cz = (int)z; }
+        }
+        LandMap.Server.Patient = false; Later("open"); int reach = 144; sapi.WorldManager.LoadChunkColumnPriority((cx - reach) / 32, (cz - reach) / 32, (cx + reach) / 32, (cz + reach) / 32, new ChunkLoadOptions { OnLoaded = () =>
+        {
+            double least = 1e9; int bx = cx, bz = cz; for (int x = cx - 24; x <= cx + reach - 16; x += 6) for (int z = cz - reach + 24; z <= cz + reach - 24; z += 6)
+            { int ground = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)), top = World.GetRainMapHeightAt(x, z); if (top != ground || World.GetBlock(new BlockPos(x, top, z, 0)).IsLiquid()) continue; double worst = -9; for (int d = 8; d <= 116; d += 6) for (int k = -1; k <= 1; k++) worst = Math.Max(worst, (World.GetRainMapHeightAt(x - d, z + k * (3 + d / 10)) - ground - 4.5) / d); if (sea && !World.GetBlock(new BlockPos(x - 70, World.GetRainMapHeightAt(x - 70, z), z, 0)).IsLiquid()) worst += .5; if (worst < least) { least = worst; bx = x; bz = z; } }
+            int y = World.GetTerrainMapheightAt(new BlockPos(bx, 0, bz, 0)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) World.SetBlock(Block("game:planks-oak-ud"), new BlockPos(bx + i, y + 3, bz + j, 0)); if (!e.Alive) e.Revive(); e.TeleportToDouble(bx + .5, y + 4, bz + .5);
+            Say($"OPEN at {bx - (int)Spawn.X} {bz - (int)Spawn.Z}, {y - sapi.World.SeaLevel} above the sea, the view to the west rises by {N(100 * least)} in a hundred"); Finish();
+        } });
+    }
+    /// <summary>From the look-out down to the ground beside it, alive and well.</summary>
+    void Down(string[] _) { var e = sapi.World.AllOnlinePlayers[0].Entity; if (!e.Alive) e.Revive(); int x = (int)e.Pos.X + 4, z = (int)e.Pos.Z; e.TeleportToDouble(x + .5, World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)) + 1, z + .5); e.WatchedAttributes.GetTreeAttribute("health")?.SetFloat("currenthealth", 15); e.WatchedAttributes.MarkPathDirty("health"); Say("on the ground"); }
     (int X, int Z)? found;
     /// <summary>The two sides of a range in a west wind: range find, then range west and range east. The air is the same at both, only the land is not.</summary>
     void Range(string[] a)

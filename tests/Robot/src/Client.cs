@@ -44,6 +44,8 @@ public sealed partial class Robot
                 }, secs * 1000);
             }, 500);
         });
+        // Bars, map and hands out of the picture, or back.
+        Command("wthud", _ => { api.Settings.Bool["immersiveFpMode"] = false; api.Input.GetHotKeyByCode("togglehud")?.Handler(null); });
         Command("wtclose", _ => { foreach (var g in api.Gui.OpenedGuis.ToArray()) if (g.DialogType == EnumDialogType.Dialog) g.TryClose(); });
         // How far the clouds go in ten seconds, against the wind that blows up there.
         Command("wtdrift", _ =>
