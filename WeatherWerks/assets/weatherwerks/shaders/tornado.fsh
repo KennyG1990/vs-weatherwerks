@@ -71,7 +71,7 @@ vec2 thick(vec3 p, vec2 d, float h) {
 	}
 	// The wall cloud: a low, wide, ragged lid that turns with it and widens upwards into the cloud.
 	float up = smoothstep(.72, .95, h) * (1.0 - .55 * smoothstep(.93, 1.0, h)) * lidUp;
-	if (up > 0.0) { float R = (core * mix(3.6, 2.6, wet) + 11.0) * (.5 + .5 * lidUp) * (.72 + .5 * smoothstep(.74, 1.0, h)), b = far / R; float n = rough(turned(d, p.y * 1.2, turn * 1.5 * quick * .4 + far * .36 / (core + 3.0)) * (4.2 / R) + 11.0); lid = smoothstep(1.15, .3, b + (n - .5)) * smoothstep(.30, .85, up * (1.55 - .75 * b) + (n - .5) * 1.3); }
+	if (up > 0.0) { float R = (core * mix(3.6, 2.6, wet) + 11.0) * (.5 + .5 * lidUp) * (.72 + .5 * smoothstep(.74, 1.0, h)), b = far / R; float n = rough(turned(d, p.y * 1.2, turn * 1.5 * quick * .4 + far * .36 / (core + 3.0)) * (4.2 / R) + 11.0); lid = smoothstep(1.15, .3, b + (n - .5)) * smoothstep(.30, .85, up * (1.55 - .75 * b) + (n - .5) * 1.3); lid *= 1.0 - .85 * smoothstep(.84, .97, h + .06 * b); }
 	// What it whirls up at its foot: low and wide, torn at its rim, thrown outward and up.
 	float low = (core * .8 + 2.5) * mix(1.0, .7, wet) * (.4 + .6 * dustUp);
 	if (over < low * 3.2 && dustUp > .01) { float R = (core * 2.0 + 4.0) * mix(1.0, .75, wet), b = far / R; float n = rough(turned(d, over * 1.3 - turn * 2.4, turn * (.5 + 1.1 * quick) - far * .4 / core) * (12.0 / (core + 4.0) / 8.0) + 5.0); dust = smoothstep(1.25, .25, b + (n - .5) * 1.5) * smoothstep(1.2, .0, over / (low * (.5 + 1.5 * b)) + (n - .5) * 1.6) * dustUp; }
@@ -82,6 +82,7 @@ vec2 thick(vec3 p, vec2 d, float h) {
 vec4 look(vec3 from, vec3 way, float most, float shake) {
 	inner = mix(core, min(core, 3.2), smoothstep(.0, .55, rope)); vec3 sum = vec3(0); float clear = 1.0, t = 0.0, lidR = (core * 3.6 + 11.0) * 1.9, dustR = (core * 2.0 + 4.0) * 1.8, dustH = (core * .8 + 2.5) * 3.2, most2 = most;
 	if (way.y > .0001) { most2 = min(most2, (tall - from.y) / way.y); if (from.y < 0.0) t = -from.y / way.y; } else if (way.y < -.0001) { most2 = min(most2, -from.y / way.y); if (from.y > tall) t = (tall - from.y) / way.y; }
+	t += shake * (inner * .12 + .4);          // or who stands in it sees shells
 	for (int i = 0; i < 52; i++) {
 		if (t >= most2 || clear < .02) break; vec3 p = from + way * t; float h = clamp(p.y / tall, 0.0, 1.0); vec2 d = p.xz - middle(h); float far = length(d), w = wide(h), R = max(w * 1.75, h > .70 ? lidR : p.y < dustH + place.w ? dustR : 0.0);
 		if (far > R) { if (far > 3.0 * lidR && dot(d, way.xz) > 0.0) break; float jump = max((far - R) * .7, inner * .12 + .3), edge = way.y > .0001 ? (.70 * tall - p.y) / way.y : way.y < -.0001 ? (dustH + place.w - p.y) / way.y : -1.0;
@@ -90,7 +91,7 @@ vec4 look(vec3 from, vec3 way, float most, float shake) {
 		if (k.x > .01) {
 			float hide = 1.0 - exp(-k.x * pace * mix(4.4, 2.6, k.y) / (mix(inner, core, max(smoothstep(.65, .8, h), k.y)) * .7 + 1.5)), deep = smoothstep(0.0, 1.0, k.x); vec3 n = normalize(vec3(d.x, far * .35, d.y) + .001); float sun = .5 + .5 * dot(n, sunDir);
 			vec3 tint = mix(mix(vec3(.50, .52, .55), vec3(.80, .84, .88), wet), mix(vec3(.47, .39, .30), vec3(.92, .95, .97), wet), k.y);
-			vec3 own = tint * shade * (lit * mix(1.15, .62, deep) * (.8 + .2 * h) + sunlit * sun * sun * mix(.9, .45, deep)); sum += clear * hide * mix(own, deck, max(.85 * smoothstep(.80, 1.0, h + .10 * smoothstep(w, 2.6 * w, far)), .9 * (1.0 - lidUp) * smoothstep(.55, .75, h))); clear *= 1.0 - hide;
+			vec3 own = tint * shade * (lit * mix(1.15, .78, deep) * (.8 + .2 * h) + sunlit * sun * sun * mix(.9, .45, deep)); sum += clear * hide * mix(own, deck, max(.45 * smoothstep(.80, 1.0, h + .10 * smoothstep(w, 2.6 * w, far)), .9 * (1.0 - lidUp) * smoothstep(.55, .75, h))); clear *= 1.0 - hide;
 		}
 		t += sum == vec3(0) ? pace * (.5 + .5 * shake) : pace;          // no two dots look at the same places, but each counts its step in full
 	}

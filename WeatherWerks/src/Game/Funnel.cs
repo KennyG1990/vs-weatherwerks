@@ -17,16 +17,23 @@ namespace WeatherWerks
         /// <summary>How many are in sight.</summary>
         public int Seen => count;
 
-        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.AfterOIT, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); api.Network.GetChannel(LandMap.Channel).SetMessageHandler<Stands>(s => { weather.Sky.Hold(s.Id, s.Held); for (int i = 0; i < count; i++) if (list[i].Id == s.Id) list[i].Held = s.Held; if (s.Still) still[s.Id] = 0; else still.Remove(s.Id); }); }
-        /// <summary>Those that stand on a house, and how many seconds ago the server said so. It says it twice a second.</summary>
-        readonly Dictionary<long, float> still = new(); double before;
+        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.AfterOIT, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); api.Network.GetChannel(LandMap.Channel).SetMessageHandler<Stands>(Heard); }
+        /// <summary>What the server said last about one that stands or stood on a house, and how many seconds ago. It says it twice a second.</summary>
+        readonly Dictionary<long, (Stands said, float quiet)> stood = new(); double before;
+        /// <summary>One in sight goes there by and by. One that nobody sees yet is there at once.</summary>
+        void Heard(Stands s) { Twister w = null; for (int i = 0; i < count; i++) if (list[i].Id == s.Id) w = list[i]; if (w == null || Math.Abs(w.AsideX - s.X) + Math.Abs(w.AsideZ - s.Z) > 9) { weather.Sky.Hold(s.Id, s.Held, s.X, s.Z); if (w != null) weather.Sky.Hold(w, s.Held, s.X, s.Z); } else weather.Sky.Hold(w, s.Held, w.AsideX, w.AsideZ); stood[s.Id] = (s, 0); }
+        void Follow(Twister w, float dt, double passed)
+        {
+            if (!stood.TryGetValue(w.Id, out var k)) return; k.quiet += dt; bool still = k.said.Still && k.quiet < 1.5f; double dx = k.said.X - w.AsideX, dz = k.said.Z - w.AsideZ, far = Math.Sqrt(dx * dx + dz * dz), step = far < .01 ? 1 : Math.Min(1, 2.5 * dt / far); if (!still && step >= 1) stood.Remove(w.Id); else stood[w.Id] = k;
+            weather.Sky.Hold(w, still && passed is > 0 and < .001 ? Math.Min(Twister.Longest, w.Held + passed) : w.Held, w.AsideX + dx * step, w.AsideZ + dz * step);
+        }
         public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.AfterOIT); api.Event.ReloadShader -= Load; hull?.Dispose(); lands?.Dispose(); prog?.Dispose(); roar?.Stop(); roar?.Dispose(); hull = null; lands = null; roar = null; works = false; }
 
         void Look(float _) { var p = api.World.Player?.Entity?.Pos; count = p == null || !Force.Here(p) ? 0 : weather.Sky.Twisters(p.X, p.Z, weather.Now, 1200, list); if (count == 0 && roar != null && loud < .01f) { roar.Stop(); roar.Dispose(); roar = null; } }
 
         void Feel(float dt)
         {
-            double now = weather.Now, passed = now - before; before = now; if (count == 0 && roar == null) { still.Clear(); return; } var me = api.World.Player.Entity; float want = 0; if (still.Count > 0) for (int i = 0; i < count; i++) { var w = list[i]; if (!still.TryGetValue(w.Id, out float quiet)) continue; if ((still[w.Id] = quiet + dt) > 1.5f) still.Remove(w.Id); else if (passed is > 0 and < .001) weather.Sky.Hold(w, Math.Min(Twister.Longest, w.Held + passed)); }
+            double now = weather.Now, passed = now - before; before = now; if (count == 0 && roar == null) { stood.Clear(); return; } var me = api.World.Player.Entity; float want = 0; if (stood.Count > 0) for (int i = 0; i < count; i++) Follow(list[i], dt, passed);
             Twister close = null; double closest = 260, cx = 0, cz = 0; for (int i = 0; i < count; i++)
             {
                 var w = list[i]; if (!w.Lives(now)) continue; double p = w.Power(now); w.Where(now, out double x, out double z); double far = Math.Sqrt((x - me.Pos.X) * (x - me.Pos.X) + (z - me.Pos.Z) * (z - me.Pos.Z)), carry = 240 + 14 * w.Core; if (far < closest) { closest = far; close = w; cx = x; cz = z; }

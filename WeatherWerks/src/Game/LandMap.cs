@@ -21,7 +21,7 @@ namespace WeatherWerks
     [ProtoContract] public sealed class LandWish { [ProtoMember(1)] public long[] Keys; }
     /// <summary>A piece of the land map: blocks above the sea and tenths of water for 32 by 32 squares of 128 blocks.</summary>
     /// <summary>A tornado stands on a house, or goes on.</summary>
-    [ProtoContract] public sealed class Stands { [ProtoMember(1)] public long Id; [ProtoMember(2)] public double Held; [ProtoMember(3)] public bool Still; }
+    [ProtoContract] public sealed class Stands { [ProtoMember(1)] public long Id; [ProtoMember(2)] public double Held; [ProtoMember(3)] public bool Still; [ProtoMember(4)] public double X; [ProtoMember(5)] public double Z; }
     [ProtoContract] public sealed class LandPiece { [ProtoMember(1)] public long Key; [ProtoMember(2)] public byte[] Top; [ProtoMember(3)] public byte[] Water; }
 
     /// <summary>The coarse map of the land that the weather looks at. The server works it out with the world's own map generator, also for land that nobody has seen, and players get the pieces around them.</summary>

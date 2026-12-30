@@ -18,7 +18,7 @@ namespace WeatherWerks
 
         public Tornado(ICoreServerAPI api, Weather weather) { this.api = api; this.weather = weather; listener = api.Event.RegisterGameTickListener(Tick, 100); api.Event.PlayerNowPlaying += Tell; }
         /// <summary>Who joins later must know which have stood still, or he sees them somewhere else.</summary>
-        void Tell(IServerPlayer p) { foreach (var (id, s) in sites) if (s.Held > 0) api.Network.GetChannel(LandMap.Channel).SendPacket(new Stands { Id = id, Held = s.Held, Still = s.Still }, p); }
+        void Tell(IServerPlayer p) { foreach (var (id, s) in sites) if (s.Held > 0) api.Network.GetChannel(LandMap.Channel).SendPacket(Said(id, s), p); }
         public void Dispose() { api.Event.UnregisterGameTickListener(listener); api.Event.PlayerNowPlaying -= Tell; }
 
         void Tick(float dt)
@@ -31,8 +31,9 @@ namespace WeatherWerks
         }
 
         /// <summary>Where nobody is near any more nothing is torn, so it does not stand there either. Who sees it from afar must hear that.</summary>
-        void Leave() { foreach (var (id, s) in sites) if (s.Still && !near.Exists(w => w.Id == id)) { s.Still = false; Tell(id, s.Held, false); } }
-        void Tell(long id, double held, bool still) => api.Network.GetChannel(LandMap.Channel).BroadcastPacket(new Stands { Id = id, Held = held, Still = still });
+        void Leave() { foreach (var (id, s) in sites) if (s.Still && !near.Exists(w => w.Id == id)) { s.Still = false; Tell(id, s); } }
+        void Tell(long id, Site s) => api.Network.GetChannel(LandMap.Channel).BroadcastPacket(Said(id, s));
+        static Stands Said(long id, Site s) => new() { Id = id, Held = s.Held, Still = s.Still, X = s.AsideX, Z = s.AsideZ };
 
         /// <summary>Animals and things that lie about, but not a trader or what is his. Players are moved on their own computer. Whoever sits on a mount in it is thrown off first.</summary>
         public void Throw(Twister w, float dt)
@@ -77,37 +78,46 @@ namespace WeatherWerks
         }
 
         /// <summary>One that has a house under it which it can take.</summary>
-        sealed class Site { public double Last, Held, Told; public int X, Z; public float Found; public bool Still; }
+        sealed class Site { public double Last, Held, Told, AsideX, AsideZ, MidX, MidZ; public int X, Z; public float Found; public bool Still; }
         readonly Dictionary<long, Site> sites = new(); const double Second = 1 / 2880.0;
 
-        /// <summary>While there is something left of the house it stays there. Not for ever: a castle does not hold it.</summary>
+        /// <summary>While there is something left of the house it stays there, and it goes right on top of it. Not for ever: a castle does not hold it.</summary>
         public void Stand(Twister w, double now)
         {
-            if (sites.Count > 40) foreach (var old in sites.Where(p => now - p.Value.Last > .2).Select(p => p.Key).ToArray()) sites.Remove(old); if (!sites.TryGetValue(w.Id, out var s)) sites[w.Id] = s = new Site { Last = now, Held = w.Held }; double since = Math.Clamp(now - s.Last, 0, Second); s.Last = now; s.Found *= .985f;
-            bool still = s.Found > .35f && w.Power(now) > .5 && s.Held < Twister.Longest; if (still) weather.Sky.Hold(w, s.Held = Math.Min(Twister.Longest, s.Held + since)); if (still == s.Still && (!still || now - s.Told < .5 * Second)) return;
-            s.Still = still; s.Told = now; Tell(w.Id, s.Held, still);
+            if (sites.Count > 40) foreach (var old in sites.Where(p => now - p.Value.Last > .2).Select(p => p.Key).ToArray()) sites.Remove(old); if (!sites.TryGetValue(w.Id, out var s)) sites[w.Id] = s = new Site { Last = now, Held = w.Held, AsideX = w.AsideX, AsideZ = w.AsideZ }; double since = Math.Clamp(now - s.Last, 0, Second); s.Last = now; s.Found *= .985f;
+            bool still = s.Found > .35f && w.Power(now) > .5 && s.Held < Twister.Longest; 
+            if (still)
+            {
+                w.Where(now, out double x, out double z); double dx = s.MidX - x, dz = s.MidZ - z, far = Math.Sqrt(dx * dx + dz * dz), step = far < .01 ? 0 : Math.Min(1, 1.5 * since / Second / far); s.AsideX = Math.Clamp(s.AsideX + dx * step, -Twister.Aside, Twister.Aside); s.AsideZ = Math.Clamp(s.AsideZ + dz * step, -Twister.Aside, Twister.Aside);
+                weather.Sky.Hold(w, s.Held = Math.Min(Twister.Longest, s.Held + since), s.AsideX, s.AsideZ);
+            }
+            if (still == s.Still && (!still || now - s.Told < .5 * Second)) return;
+            s.Still = still; s.Told = now; Tell(w.Id, s);
         }
 
         /// <summary>For trials: the setting has changed.</summary>
         public void Anew() { loose = null; sites.Clear(); }
         void Weigh() { int all = Force.Allowed(api); loose = new float[api.World.Blocks.Count]; house = new bool[loose.Length]; for (int i = 0; i < loose.Length; i++) { var b = api.World.Blocks[i]; loose[i] = Loose(b, all); if (all > 2 && House(b) is > 0 and var h) { house[i] = true; if (loose[i] == 0) loose[i] = h; } } }
 
-        /// <summary>A few looks at what stands on top within the strong wind, and at most one block torn. Ten times a second one block, and never several in one tick.</summary>
+        int beat;
+        /// <summary>A few looks at what stands on top within the strong wind, and one block torn, ten times a second. Of a house it takes two at a time.</summary>
         public void Tear(Twister w, double now)
         {
-            var a = api.World.BlockAccessor; w.Where(now, out double x, out double z); if (loose == null) Weigh();
+            w.Where(now, out double x, out double z); if (loose == null) Weigh(); double full = w.Top * w.Power(now); if (full < 28) return; sites.TryGetValue(w.Id, out var s);
+            // Where it has found a house it works on that. Every fourth time it takes from the trees and plants around.
+            if (s != null && s.Found > .05f && (++beat & 3) != 0) { int took = 0; for (int i = 0; i < 16 && took < 2; i++) { bool last = (i & 1) == 1; double wide = last ? 5 : 9; if (Take(w, now, x, z, full, (last ? s.X + .5 : s.MidX) + (dice.NextDouble() * 2 - 1) * wide, (last ? s.Z + .5 : s.MidZ) + (dice.NextDouble() * 2 - 1) * wide, true)) took++; } if (took > 0) return; }
             // A wide one is over more land, so it looks at more of it.
-            for (int i = 0, looks = (int)(Looks * Math.Clamp(w.Core / 8, 1, 2)); i < looks; i++)
-            {
-                double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2, bx = x + r * Math.Cos(turn), bz = z + r * Math.Sin(turn);
-                // Where it has found a house it looks again, so that it works on that.
-                if ((i & 1) == 1 && sites.TryGetValue(w.Id, out var s) && s.Found > .05f) { bx = s.X + dice.Next(-5, 6) + .5; bz = s.Z + dice.Next(-5, 6) + .5; }
-                int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) continue; double e = 0, so = 0, up = 0; w.AddTo(bx, bz, now, 1, ref e, ref so, ref up); double v = Math.Sqrt(e * e + so * so + up * up);
-                float hold = 0; Block b = null; for (int up1 = 1; up1 >= 0 && hold == 0; up1--) { b = a.GetBlock(at.Set((int)bx, y + up1, (int)bz)); hold = b.Id < loose.Length ? loose[b.Id] : 0; } if (hold == 0 || v < hold || weather.Force.Kept(at)) continue;
-                // A block that cannot bear to be broken by nobody stays from then on. The server goes on.
-                try { a.BreakBlock(at, null, b.BlockMaterial is EnumBlockMaterial.Leaves or EnumBlockMaterial.Plant ? .08f : .5f); } catch (Exception wrong) { loose[b.Id] = 0; api.Logger.Warning("[weatherwerks] a tornado leaves {0} alone from now on: {1}", b.Code, wrong.Message); return; }
-                Took++; if (house[b.Id] && sites.TryGetValue(w.Id, out var site)) { site.Found = 1; site.X = at.X; site.Z = at.Z; } return;
-            }
+            for (int i = 0, looks = (int)(Looks * Math.Clamp(w.Core / 8, 1, 2)); i < looks; i++) { double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2; if (Take(w, now, x, z, full, x + r * Math.Cos(turn), z + r * Math.Sin(turn), false)) return; }
+        }
+
+        bool Take(Twister w, double now, double x, double z, double full, double bx, double bz, bool only)
+        {
+            var a = api.World.BlockAccessor; int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) return false; float hold = 0; Block b = null; for (int up1 = 1; up1 >= 0 && hold == 0; up1--) { b = a.GetBlock(at.Set((int)bx, y + up1, (int)bz)); hold = b.Id < loose.Length ? loose[b.Id] : 0; } if (hold == 0 || full * 1.1 < hold || only && !house[b.Id]) return false;
+            // It never stands quite still, so all of a house within its core gets the strongest wind at some time.
+            double e = 0, so = 0, up = 0, v = full; if (!house[b.Id] || (bx - x) * (bx - x) + (bz - z) * (bz - z) > w.Core * w.Core) { w.AddTo(bx, bz, now, 1, ref e, ref so, ref up); v = Math.Sqrt(e * e + so * so + up * up); } if (v < hold || weather.Force.Kept(at)) return false;
+            // A block that cannot bear to be broken by nobody stays from then on. The server goes on.
+            try { a.BreakBlock(at, null, b.BlockMaterial is EnumBlockMaterial.Leaves or EnumBlockMaterial.Plant ? .08f : .5f); } catch (Exception wrong) { loose[b.Id] = 0; api.Logger.Warning("[weatherwerks] a tornado leaves {0} alone from now on: {1}", b.Code, wrong.Message); return false; }
+            Took++; if (!house[b.Id] || !sites.TryGetValue(w.Id, out var s)) return true; if (s.Found < .05f) { s.MidX = bx; s.MidZ = bz; } else { s.MidX += (bx - s.MidX) * .04; s.MidZ += (bz - s.MidZ) * .04; } s.Found = 1; s.X = at.X; s.Z = at.Z; return true;
         }
     }
 }
