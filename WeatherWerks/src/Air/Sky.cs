@@ -20,13 +20,15 @@ namespace WeatherWerks.Air
     /// The weather of the whole world for any place and any day, past or coming. Nothing is kept and nothing is moved on: the same seed, day and place always give the same weather, so server and players agree without a word,
     /// and land that nobody has been to for a month gets the snow it should have.
     /// </summary>
-    public sealed class Sky
+    public sealed partial class Sky
     {
         public readonly Globe Globe;
         /// <summary>For trials: these lows and highs and no others.</summary>
         public Whirl[] Only;
         /// <summary>For trials: no belts, the same pressure everywhere but for the lows and highs.</summary>
         public bool NoBelts;
+        /// <summary>Days that the weather runs ahead of the calendar. The game has a command to skip a rain, which moves the weather and not the clock.</summary>
+        public double Shift;
         public Sky(Globe globe) { Globe = globe; RowHeight = 1400 / globe.KmPerBlock; SlotWidth = 3000 / globe.KmPerBlock; Life = 5.5 / globe.Haste; cache = new System.Threading.ThreadLocal<Near[]>(() => new Near[Slots]); }
 
         // ------------------------------------------------------------ belts, and what travels in them
@@ -96,7 +98,7 @@ namespace WeatherWerks.Air
         public Mass At(double x, double z, double t)
         {
             var m = new Mass { Degrees = Globe.Degrees(z) }; if (NoBelts) m.Pressure = 1013; else Belts(ref m, t);
-            if (Only != null) { foreach (var w in Only) w.AddTo(ref m, x, z, t, Globe.KmPerBlock); return m; }
+            t += Shift; if (Only != null) { foreach (var w in Only) w.AddTo(ref m, x, z, t, Globe.KmPerBlock); return m; }
             ref var n = ref Around(x, z, t); for (int i = 0; i < n.Count; i++) n.List[i].AddTo(ref m, x, z, t, Globe.KmPerBlock);
             return m;
         }
@@ -149,7 +151,7 @@ namespace WeatherWerks.Air
         /// <summary>Single clouds that rain by themselves, each with its place, its size and its hour or three. How many of them grow, and how high, follows from <see cref="Ready"/>. Gives rain (0 to 1.3) and thunder (0 to 1).</summary>
         public double Showers(double ready, double x, double z, double t, out double thunder)
         {
-            thunder = 0; if (ready < .06) return 0; double sum = 0; long row0 = (long)Math.Floor(z / Pitch);
+            t += Shift; thunder = 0; if (ready < .06) return 0; double sum = 0; long row0 = (long)Math.Floor(z / Pitch);
             for (long row = row0 - 1; row <= row0 + 1; row++)
             {
                 double drift = Travel(Globe.Degrees((row + .5) * Pitch).V) * t; long slot0 = (long)Math.Floor((x - drift) / Pitch);

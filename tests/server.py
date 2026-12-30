@@ -1,0 +1,48 @@
+"""A throwaway dedicated server with the mod and the test robot. Never touches the player's own data. Usage: server.py low keep ..."""
+import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+from pathlib import Path
+REPO = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(REPO / "tools")); import build
+GAME = build.G; T = REPO / "run/test"
+def port():
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+class Server:
+    """One world. It can be stopped and started again. A flat one has the same map of climates and is there in seconds."""
+    def __init__(self, name, mods, seed="71", kind="superflat", config=None):
+        T.mkdir(parents=True, exist_ok=True); self.data = Path(tempfile.mkdtemp(prefix=name + "-", dir=T)); self.log = self.data / "Logs/server-main.log"; self.port = port()
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("VSLIVE_") and k.upper() not in ("DOTNET_STARTUP_HOOKS", "DOTNET_MODIFIABLE_ASSEMBLIES")}; env["APPDATA"] = env["LOCALAPPDATA"] = str(self.data)
+        self.cmd = [str(GAME / "VintagestoryServer.exe"), "--dataPath", str(self.data)]; self.opt = dict(cwd=self.data, env=env, creationflags=subprocess.CREATE_NO_WINDOW | subprocess.IDLE_PRIORITY_CLASS)
+        subprocess.run([*self.cmd, "--genconfig"], **self.opt, timeout=90, capture_output=True, check=True); f = self.data / "serverconfig.json"; c = json.loads(f.read_text("utf-8-sig"))
+        c.update(AdvertiseServer=False, Ip="127.0.0.1", Port=self.port, Upnp=False, WhitelistMode=1); c["WorldConfig"].update(WorldName=name, PlayStyle="surviveandbuild" if kind == "standard" else "creativebuilding", WorldType=kind, Seed=seed); c["WorldConfig"].setdefault("WorldConfiguration", {}); c["WorldConfig"]["WorldConfiguration"] = {**(c["WorldConfig"]["WorldConfiguration"] or {}), **(config or {})}; f.write_text(json.dumps(c, indent=2), "utf-8")
+        (self.data / "Mods").mkdir(exist_ok=True); [shutil.copyfile(m, self.data / "Mods" / Path(m).name) for m in mods]
+    def read(self): return self.log.read_text("utf-8-sig", "replace") if self.log.is_file() else ""
+    def wait(self, what, secs):
+        end = time.monotonic() + secs
+        while time.monotonic() < end and self.p.poll() is None:
+            t = self.read()
+            if what in t: return True
+            if "[Fatal]" in t: return False
+            time.sleep(.3)
+        return False
+    def start(self, secs=300):
+        if self.log.exists(): self.log.unlink()
+        self.out = (self.data / "console.txt").open("ab"); self.p = subprocess.Popen([*self.cmd, "--ip", "127.0.0.1", "--port", str(self.port)], **self.opt, stdin=subprocess.PIPE, stdout=self.out, stderr=subprocess.STDOUT); return self.wait("Dedicated Server now running", secs)
+    def say(self, s): self.p.stdin.write((s + "\r\n").encode()); self.p.stdin.flush()
+    def ask(self, part, more="", secs=120): self.say(f"/wt {part} {more}".strip()); return self.wait(f"DONE {part}", secs)
+    def stop(self):
+        if self.p.poll() is None:
+            self.say("/stop")
+            try: self.p.wait(60)
+            except subprocess.TimeoutExpired: self.p.kill(); self.p.wait()
+        self.out.close(); return self.p.returncode
+def report(name, s, ok, rc, seen=0):
+    text = s.read(); lines = [l.split("[wt] ", 1)[1] for l in text.splitlines() if "[wt] " in l]; errs = sorted({l[:260] for l in text.splitlines() if re.search(r"\[(Error|Fatal)\]|Exception|weatherwerks.*\bwarn", l)})
+    good = ok and rc == 0 and not errs and any(l.startswith("PASS") for l in lines) and not any(l.startswith("FAIL") for l in lines); print(f"== {name}: {'ok' if good else 'NOT OK'} (started {ok}, ended with {rc})", *lines, *["LOG " + e for e in errs[:12]], sep="\n", flush=True); return good
+def main(parts):
+    mods = build.build(robot=True); good = True
+    if "low" in parts:
+        s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("keep", str(s.data / "kept.txt")); rc = s.stop(); good &= report("one low", s, ok, rc)
+        ok = s.start() and s.ask("keep", str(s.data / "kept.txt")); rc = s.stop(); good &= report("after a restart", s, ok, rc)
+        o = Server("seed", mods, seed="72"); ok = o.start() and o.ask("keep", str(s.data / "kept.txt")); rc = o.stop(); good &= report("another seed", o, ok, rc)
+        if good: [shutil.rmtree(x.data, ignore_errors=True) for x in (s, o)]
+    return 0 if good else 1
+if __name__ == "__main__": sys.exit(main(sys.argv[1:] or ["low"]))

@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Concurrent;
+using System.Linq;
+using HarmonyLib;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
+using WeatherWerks.Air;
+using static WeatherWerks.Air.Sums;
+
+namespace WeatherWerks
+{
+    /// <summary>What the player sees and hears of the weather: the clouds, how high they hang and where they go, haze and light. The game draws, this fills in the numbers it draws from.</summary>
+    public sealed class SkyView : IDisposable
+    {
+        public static SkyView Now;
+        readonly ICoreClientAPI api; readonly Weather weather; readonly long listener; readonly int size; Sky Sky => weather.Sky;
+
+        public SkyView(ICoreClientAPI api, Weather weather)
+        {
+            this.api = api; this.weather = weather; size = weather.Game.CloudTileSize; region = api.World.BlockAccessor.RegionSize; Look(1e9f);
+            listener = api.Event.RegisterGameTickListener(Look, 50); Now = this;
+        }
+        public void Dispose() { api.Event.UnregisterGameTickListener(listener); if (Now == this) Now = null; }
+
+        // ------------------------------------------------------------ the air where the player is
+
+        /// <summary>Clouds at the player, drawn out over a few seconds.</summary>
+        double deck, tower, rain, gap; double level = double.NaN; double driftX, driftZ; float strength;
+
+        /// <summary>Blocks above the sea where the clouds hang.</summary>
+        public double Level => level;
+
+        void Look(float dt)
+        {
+            var p = api.World.Player?.Entity?.Pos; if (p == null) return; double days = weather.Now, w = RainOf(p.X, p.Z), k = Math.Min(1, dt / 3);
+            ref readonly var m = ref weather.Mass(p.X, p.Z, days); var c = weather.Cover(p.X, p.Z, days, w);
+            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade);
+            // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
+            double low = Math.Max(12, Sky.Base(gap)), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
+            if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
+            weather.Game.CloudLevelRel = (float)((weather.Sea + level) / api.World.BlockAccessor.MapSizeY);
+            Sky.Wind(m, days, level, 0, out double e, out double s); double scale = 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay); driftX = e * scale; driftZ = s * scale;
+            strength = (float)weather.Strength(p.X, Math.Max(p.Y, weather.Sea), p.Z);
+        }
+
+        /// <summary>Light and haze. The game asks for this every frame.</summary>
+        public void Light(WeatherDataReaderPreLoad reader)
+        {
+            if (reader != ((WeatherSystemClient)weather.Game).WeatherDataAtPlayer) return; var d = reader.BlendedWeatherData; var a = d.Ambient; float grey = (float)Clamp01(Math.Max(.55 * deck + .45 * rain, .9 * tower)), damp = (float)Sky.Humidity(15, gap);
+            a.SceneBrightness.Set(1 - .33f * grey, 1); a.FogBrightness.Set(1 - .42f * grey, 1); a.CloudBrightness.Set(1, 1); a.CloudDensity.Set((float)deck, 1);
+            a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FlatFogDensity.Set(0, 0); a.FlatFogYPos.Set(0, 0);
+            d.nearLightningRate = d.distantLightningRate = 0; d.lightningMinTemp = 5; d.snowThresholdTemp = 1.5f; d.BlendedPrecType = d.nowPrecType = EnumPrecipitationType.Auto; d.curWindSpeed.X = strength;
+        }
+
+        // ------------------------------------------------------------ how dry the land is under each cloud
+
+        readonly int region; readonly ConcurrentDictionary<long, float> seen = new(); float last = .5f;
+
+        /// <summary>The rain in the climate of a place. The player's computer only has the map of the land around. Further out the nearest land that is known stands in for it.</summary>
+        double RainOf(double x, double z)
+        {
+            int rx = (int)Math.Floor(x / region), rz = (int)Math.Floor(z / region); long key = ((long)rz << 32) + (uint)rx; var map = api.World.BlockAccessor.GetMapRegion(rx, rz)?.ClimateMap;
+            if (map?.Data != null && map.Size > 0 && map.InnerSize > 0) { float r = ((map.GetUnpaddedColorLerped((float)(x / region - rx) * map.InnerSize, (float)(z / region - rz) * map.InnerSize) >> 8) & 255) / 255f; if (!seen.ContainsKey(key)) seen[key] = r; return last = r; }
+            if (seen.TryGetValue(key, out float known)) return known;
+            double sum = 0, all = 0; for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) if (seen.TryGetValue(((long)(rz + j) << 32) + (uint)(rx + i), out float n)) { double k = 1.0 / (i * i + j * j); sum += n * k; all += k; }
+            return all > 0 ? sum / all : last;
+        }
+
+        // ------------------------------------------------------------ clouds
+
+        /// <summary>The two ways the game draws clouds keep their tiles in two classes of the same shape.</summary>
+        interface ITiles { int Count { get; } void At(int i, out int x, out int z); void Aim(int i, in Tile t); void Step(int i, int most); }
+        static short S(double v) => (short)(Clamp01(v) * 32767); static short To(int now, int aim, int most) => (short)(now + Math.Clamp(aim - now, -most, most));
+
+        readonly struct Classic : ITiles
+        {
+            readonly CloudTile[] t; readonly int row; public Classic(CloudTile[] t, int row) { this.t = t; this.row = row; } public int Count => t.Length;
+            public void At(int i, out int x, out int z) { x = t[i].GridXOffset; z = t[i].GridZOffset; }
+            public void Aim(int i, in Tile l) { var c = t[i]; c.TargetThickness = S(l.Thick); c.TargetBrightnes = S(l.Bright); c.TargetThinCloudMode = S(l.Flat); c.TargetCloudOpaquenes = S(l.Dense); c.TargetUndulatingCloudMode = 0; }
+            public void Step(int i, int most)
+            {
+                var c = t[i]; c.SelfThickness = To(c.SelfThickness, c.TargetThickness, most); c.Brightness = To(c.Brightness, c.TargetBrightnes, most); c.ThinCloudMode = To(c.ThinCloudMode, c.TargetThinCloudMode, most); c.CloudOpaqueness = To(c.CloudOpaqueness, c.TargetCloudOpaquenes, most); c.UndulatingCloudMode = To(c.UndulatingCloudMode, 0, most);
+                // Each tile knows how thick its neighbours are, for its sides.
+                if (i % row > 0) t[i - 1].NorthTileThickness = c.SelfThickness; if (i % row < row - 1) t[i + 1].SouthTileThickness = c.SelfThickness; if (i + row < t.Length) t[i + row].EastTileThickness = c.SelfThickness; if (i >= row) t[i - row].WestTileThickness = c.SelfThickness;
+            }
+        }
+        readonly struct Fluffy : ITiles
+        {
+            readonly FluffyClouds.CloudTile[] t; public Fluffy(FluffyClouds.CloudTile[] t) => this.t = t; public int Count => t.Length;
+            public void At(int i, out int x, out int z) { x = t[i].GridXOffset; z = t[i].GridZOffset; }
+            public void Aim(int i, in Tile l) { var c = t[i]; c.TargetThickness = S(l.Thick); c.TargetBrightnes = S(l.Bright); c.TargetThinCloudMode = S(l.Flat); c.TargetCloudOpaquenes = S(l.Dense); c.TargetUndulatingCloudMode = 0; }
+            public void Step(int i, int most) { var c = t[i]; c.SelfThickness = To(c.SelfThickness, c.TargetThickness, most); c.Brightness = To(c.Brightness, c.TargetBrightnes, most); c.ThinCloudMode = To(c.ThinCloudMode, c.TargetThinCloudMode, most); c.CloudOpaqueness = To(c.CloudOpaqueness, c.TargetCloudOpaquenes, most); c.UndulatingCloudMode = To(c.UndulatingCloudMode, 0, most); }
+        }
+
+        /// <summary>A sky of 40,000 tiles is not looked at anew every time: some of them each time, a thousand at most.</summary>
+        sealed class Turn { public int At, Length; public double Day = double.NaN; public int Age; }
+        readonly Turn classic = new(), fluffy = new(); int again = 1;
+        /// <summary>The whole sky at once, after the weather or the clock was set.</summary>
+        public void Anew() { again++; Look(1e9f); }
+
+        static readonly AccessTools.FieldRef<CloudRenderer, CloudTile[]> tiles = AccessTools.FieldRefAccess<CloudRenderer, CloudTile[]>("Tiles"); static readonly AccessTools.FieldRef<CloudRenderer, CloudTilesState> state = AccessTools.FieldRefAccess<CloudRenderer, CloudTilesState>("offThreadState");
+
+        public bool Paint(CloudRenderer r, int speed) { var s = state(r); Paint(new Classic(tiles(r), r.CloudTileLength), classic, s.CenterTilePos, s.WindTileOffsetX, s.WindTileOffsetZ, speed); return true; }
+        public bool Paint(FluffyClouds.CloudRendererMap r, int speed) { var s = r.offThreadState; Paint(new Fluffy(r.Tiles), fluffy, s.CenterTilePos, s.WindTileOffsetX, s.WindTileOffsetZ, speed); return true; }
+
+        void Paint<T>(in T t, Turn turn, Vec3i centre, int windX, int windZ, int speed) where T : struct, ITiles
+        {
+            double days = weather.Now; int n = t.Count, some = Math.Clamp(n / 8, 200, 1000); bool all = speed >= 32767 || turn.Length != n || turn.Age != again || !(Math.Abs(days - turn.Day) < .02); turn.Length = n; turn.Age = again; turn.Day = days;
+            for (int k = all ? n : some; k > 0; k--)
+            {
+                int i = turn.At = (turn.At + 1) % n; t.At(i, out int gx, out int gz); double x = (centre.X + gx + .5) * size, z = (centre.Z + gz + .5) * size, w = RainOf(x, z);
+                var m = Sky.At(x, z, days); var c = Sky.Clouds(m, x, z, days, w, weather.Land(x, z)); t.Aim(i, Sky.Look(c, centre.X + gx - windX, centre.Z + gz - windZ));
+            }
+            for (int i = 0; i < n; i++) t.Step(i, all ? 32767 : 110);          // from nothing to a full cloud in twelve seconds
+        }
+
+        // The game adds a drift by dice to three times the strength of the wind. Both cloud skies get the wind that blows up there instead.
+        static AccessTools.FieldRef<T, F> Field<T, F>(string name) => AccessTools.FieldRefAccess<T, F>(name);
+        static readonly AccessTools.FieldRef<CloudRenderer, long> cDice = Field<CloudRenderer, long>("windChangeTimer"); static readonly AccessTools.FieldRef<CloudRenderer, float> cx = Field<CloudRenderer, float>("cloudSpeedX"), cz = Field<CloudRenderer, float>("cloudSpeedZ"), ctx = Field<CloudRenderer, float>("targetCloudSpeedX"), ctz = Field<CloudRenderer, float>("targetCloudSpeedZ");
+        static readonly AccessTools.FieldRef<FluffyClouds.CloudRendererMap, long> fDice = Field<FluffyClouds.CloudRendererMap, long>("windChangeTimer"); static readonly AccessTools.FieldRef<FluffyClouds.CloudRendererMap, float> fx = Field<FluffyClouds.CloudRendererMap, float>("cloudSpeedX"), fz = Field<FluffyClouds.CloudRendererMap, float>("cloudSpeedZ"), ftx = Field<FluffyClouds.CloudRendererMap, float>("targetCloudSpeedX"), ftz = Field<FluffyClouds.CloudRendererMap, float>("targetCloudSpeedZ");
+        float Own => 3f * (float)((WeatherSystemClient)weather.Game).WeatherDataAtPlayer.GetWindSpeed(api.World.Player.Entity.Pos.Y);
+        public void Drift(CloudRenderer r) { cDice(r) = api.ElapsedMilliseconds + 100000; cx(r) = (float)driftX; cz(r) = ctz(r) = (float)driftZ; ctx(r) = (float)driftX - Own; }
+        public void Drift(FluffyClouds.CloudRendererMap r) { fDice(r) = api.ElapsedMilliseconds + 100000; fx(r) = (float)driftX; fz(r) = ftz(r) = (float)driftZ; ftx(r) = (float)driftX - Own; }
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "code",
+  "modid": "weatherwerks",
+  "name": "WeatherWerks",
+  "version": "0.1.0-dev.1",
+  "description": "Weather from real causes: highs and lows that travel, wind that turns around them, fronts, clouds and rain that follow.",
+  "authors": ["Moshine"],
+  "side": "Universal",
+  "dependencies": { "game": "1.22.8" }
+}

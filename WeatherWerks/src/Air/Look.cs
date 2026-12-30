@@ -1,0 +1,45 @@
+using System;
+using static WeatherWerks.Air.Sums;
+
+namespace WeatherWerks.Air
+{
+    /// <summary>What kinds of cloud stand over a place, each 0 to 1.</summary>
+    public struct Cover
+    {
+        /// <summary>A closed deck, a thin high veil, small heaps, and a tower that rains by itself.</summary>
+        public double Deck, Veil, Heaps, Tower;
+        /// <summary>Rain or snow as the game counts it, and thunder.</summary>
+        public double Rain, Thunder;
+        /// <summary>How far the air is from raining, see <see cref="Sky.Wet"/>.</summary>
+        public double Wet;
+        /// <summary>How much of the sun they take away.</summary>
+        public double Shade => Clamp01(Math.Max(Math.Max(.75 * Deck + .25 * Rain, Tower), Math.Max(.35 * Heaps, .2 * Veil)));
+    }
+
+    /// <summary>One tile of cloud: how thick, how bright, flat (1) or heaped (0), and how dense.</summary>
+    public struct Tile { public double Thick, Bright, Flat, Dense; }
+
+    public sealed partial class Sky
+    {
+        public Cover Clouds(in Mass m, double x, double z, double t, double climateRain, in Ground g)
+        {
+            double ready = Ready(m, t, climateRain, g.Water) * (1 + .5 * g.Climb), large = Large(m) + g.Climb * (.25 + .45 * Clamp01(m.Lift)) - Bar(m.Degrees.V, climateRain), tower = Showers(ready, x, z, t, out double thunder);
+            var c = new Cover { Wet = large + tower, Thunder = thunder, Tower = Clamp01(tower), Veil = Clamp01(m.Veil) }; c.Rain = Falls(c.Wet);
+            c.Deck = Math.Max(Step(large, -.5, -.08), .85 * Clamp01(m.Sheet));
+            double day = Step(Globe.Warmth(Globe.Hour(t)), .2, .8), damp = Step(climateRain, .08, .7); c.Heaps = Clamp01((.12 + .55 * Clamp01(ready) + .35 * Math.Min(1, m.Polar)) * (.35 + .65 * Math.Max(day, g.Water)) * (.25 + .75 * damp) * (1 - .8 * m.Sinking));
+            return c;
+        }
+
+        /// <summary>The tile of cloud with this number in the field that drifts with the wind. The same tile keeps its shape while the weather changes it.</summary>
+        public Tile Look(in Cover c, double px, double pz)
+        {
+            double n = Clamp01(.5 + .75 * (.6 * Noise(Globe.Seed ^ 41, px / 3.4, pz / 3.4) + .4 * Noise(Globe.Seed ^ 42, px / 1.45, pz / 1.45))), rough = Noise(Globe.Seed ^ 43, px * .77, pz * .77);
+            // The highest cloud that is there wins the tile: tower, deck, heap, veil.
+            if (c.Tower > .1 && n < .35 + c.Tower) return new Tile { Thick = Math.Min(1, .42 + .5 * c.Tower + .1 * rough), Bright = .95 - .5 * c.Tower, Flat = 0, Dense = 1 };
+            if (c.Deck > .05 && n < c.Deck * 1.2) return new Tile { Thick = Math.Min(1, .22 + .3 * c.Deck + .3 * c.Rain + .06 * rough), Bright = Mix(.97, .8, c.Deck) - .32 * c.Rain, Flat = Mix(.45, .12, Math.Max(c.Rain, c.Deck - .4)), Dense = Mix(.35, 1, c.Deck) };
+            if (n < c.Heaps) return new Tile { Thick = .16 + .55 * Math.Min(.6, c.Heaps - n) + .04 * rough, Bright = 1, Flat = 0, Dense = .9 };
+            double streak = .5 + .5 * Noise(Globe.Seed ^ 44, (px + .4 * pz) / 8, (pz - .4 * px) / 1.7); if (c.Veil > .04 && streak < .25 + c.Veil) return new Tile { Thick = .14 + .06 * c.Veil, Bright = 1, Flat = 1, Dense = .06 + .22 * c.Veil * (.6 + .4 * streak) };
+            return default;
+        }
+    }
+}

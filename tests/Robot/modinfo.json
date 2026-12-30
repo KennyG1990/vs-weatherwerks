@@ -1,0 +1,1 @@
+{ "type": "code", "modid": "weatherrobot", "name": "Weather robot (tests only)", "version": "0.0.1", "description": "Asks the running game for its weather and holds the answers against the rules.", "authors": ["Moshine"], "side": "Universal", "dependencies": { "game": "1.22.0", "weatherwerks": "" } }
