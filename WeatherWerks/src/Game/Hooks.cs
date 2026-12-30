@@ -114,8 +114,8 @@ namespace WeatherWerks
         /// <summary>The game turns every streak of rain to the same side, whichever way the drop flies. One line of its shader is changed so that the streak lies along the way of the drop. If the line is not there as expected, everything stays as it is.</summary>
         [HarmonyPatch(typeof(ShaderRegistry), "HandleIncludes")] static class Streaks
         {
-            const string Turn = "mvmat = mvmat * rotationZ(zangle);", Along = "u = normalize(u);"; public const string Name = "mvmat[1].xyz = mat3(modelViewMatrix) * -u;";
-            static void Prefix(ref string shaderCode) { int at = shaderCode?.IndexOf(Turn, StringComparison.Ordinal) ?? -1; if (at > 0 && shaderCode.IndexOf(Along, StringComparison.Ordinal) is > 0 and var u && u < at && shaderCode.Contains("vec3 u = particleDir.xyz;")) shaderCode = shaderCode.Replace(Turn, Name); }
+            const string Turn = "mvmat = mvmat * rotationZ(zangle);"; public const string Name = "mvmat[1].xyz = mat3(modelViewMatrix) * -normalize(particleDir.xyz);";
+            static void Prefix(ref string shaderCode) { if (shaderCode != null && shaderCode.IndexOf(Turn, StringComparison.Ordinal) is > 0 and var at && shaderCode.IndexOf(Turn, at + 1, StringComparison.Ordinal) < 0 && shaderCode.Contains("in vec4 particleDir;")) shaderCode = shaderCode.Replace(Turn, Name); }
         }
 
         /// <summary>Rain begins above the player and the wind carries it off, so in a gale most of it would come down behind. It begins on the side the wind comes from.</summary>

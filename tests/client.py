@@ -4,8 +4,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = REPO.parent / "vs-live"; sys.path.insert(0, str(REPO / "tools")); sys.dont_write_bytecode = True; import build
 os.environ["VSLIVE_API_PORT"] = "47850"; sys.path.insert(0, str(ROOT / "scripts/harness/hotload8")); import test as h
 spec = importlib.util.spec_from_file_location("cb1", ROOT / "scripts/harness/crossbow1/test.py"); cb1 = importlib.util.module_from_spec(spec); spec.loader.exec_module(cb1)
-mods = build.build(robot=True); assert not h.repo_processes("VsLive.Editor", "VsLive.Engine"), "an editor of that repository is already running"
-tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [shutil.copyfile(m, run / "data/Mods" / m.name) for m in [*mods, *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]
+mods = [Path(m) for m in os.environ["BUILT"].split(";")] if os.environ.get("BUILT") else build.build(robot=True); assert not h.repo_processes("VsLive.Editor", "VsLive.Engine"), "an editor of that repository is already running"
+tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [shutil.copyfile(m, run / "data/Mods" / m.name) for m in [*mods, *(sorted((T / "with").glob("Sunbreak-*.zip"))[-1:] if not os.environ.get("PLAIN") else []), *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]          # the look is judged with the shader mod Sunbreak, PLAIN=1 leaves it out
 blank = run / "blank"; (blank / "assets/weatherblank/lang").mkdir(parents=True); (blank / "assets/weatherblank/lang/en.json").write_text("{}"); (blank / "modinfo.json").write_text(json.dumps(dict(type="content", modid="weatherblank", name="Blank", version="0.0.1", dependencies={"game": "1.22.0"})))
 env = os.environ.copy(); env.update(VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="weather-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1", VSLIVE_PLAYSTYLE="surviveandbuild")
 [env.pop(k, None) for k in ("VSLIVE_TEST_WORLD", "VSLIVE_MCP_TOKEN")]
@@ -30,12 +30,13 @@ def shot(name, yaw=0, pitch=0, wait=2.5): do(f".wtlook {yaw} {pitch}"); time.sle
 TRIAL = dict(veil=(-22, 420, 14, 620, 260), warmfront=(-22, 420, 14, 420, 60), warmair=(-22, 420, 14, 180, -330), coldfront=(-22, 420, 14, 20, -330), behind=(-22, 420, 14, -330, -200), high=(16, 700, 0, 0, 0))
 def trial():
     do("/wt stand", "DONE"); do("/time set 11:00"); do(".wtshaders", "SHADERS", 10); do(".wtagree", "server and client"); time.sleep(12); do(".wtagree", "server and client")
-    for mode in (1, 2):
-        do(f".wtclouds {mode}"); time.sleep(3)
+    do(".wtshared", "SHARED", 10)
+    for mode in ("sunbreak", 1, 2):
+        do(".sunbreak on" if mode == "sunbreak" else ".sunbreak off"); do(f".wtclouds {1 if mode == 'sunbreak' else mode}"); time.sleep(3)
         for name, a in TRIAL.items():
             do("/wt put " + " ".join(map(str, a)), "DONE"); time.sleep(2); shot(f"{name}-{mode}-level", 20, 8, 3); do(".wtsight", "SIGHT", 10)
             if name in ("veil", "coldfront"): shot(f"{name}-{mode}-up", 20, 50, 1)
-    do("/wt real", "DONE")
+    do(".sunbreak on"); do("/wt real", "DONE")
 def tools():
     do("/wt stand", "DONE"); do("/time set 12:00"); do("/wt craft", "DONE"); do("/wt put -22 420 14 420 60", "DONE"); do("/wt show", "DONE"); time.sleep(4)
     for yaw in (0, 180): shot(f"tools-low-{yaw}", yaw, 0, 2)

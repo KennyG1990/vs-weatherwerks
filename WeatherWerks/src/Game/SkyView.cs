@@ -20,9 +20,21 @@ namespace WeatherWerks
         public SkyView(ICoreClientAPI api, Weather weather)
         {
             this.api = api; this.weather = weather; size = weather.Game.CloudTileSize; region = api.World.BlockAccessor.RegionSize; Look(1e9f);
-            listener = api.Event.RegisterGameTickListener(Look, 50); Now = this;
+            listener = api.Event.RegisterGameTickListener(Look, 50); Now = this; api.ObjectCache[Shared] = (System.Func<double, double, float[], bool>)Over;
         }
-        public void Dispose() { api.Event.UnregisterGameTickListener(listener); if (Now == this) Now = null; }
+        public void Dispose() { api.Event.UnregisterGameTickListener(listener); api.ObjectCache.Remove(Shared); if (Now == this) Now = null; }
+
+        /// <summary>For other mods on the player's computer that draw a sky of their own, without a reference to this one: api.ObjectCache["weatherwerks.sky"] is a System.Func&lt;double, double, float[], bool&gt;.</summary>
+        public const string Shared = "weatherwerks.sky";
+        /// <summary>The sky over a place (x and z in blocks) now. Fills in, as far as the list is long: closed deck, high veil, heaps, tower, rain or snow, thunder (each 0 to 1), blocks above the sea where the clouds begin, and the wind up there in blocks a second as clouds drift, east and south. From any thread. A question costs about two millionths of a second.</summary>
+        bool Over(double x, double z, float[] into)
+        {
+            if (into == null) return false; double days = weather.Now, w = RainOf(x, z); var m = Sky.At(x, z, days); var g = Sky.Under(m, x, z, days); var c = Sky.Clouds(m, x, z, days, w, g); if (weather.Game.OverridePrecipitation is { } order) Sky.Ordered(ref c, order);
+            double at = Math.Max(0, g.Top) + Sky.Ceiling(Sky.Gap(m, days, w, c.Wet, c.Shade, g)); Sky.Wind(m, days, at, 0, out double e, out double s); double k = Drifting;
+            for (int i = 0; i < into.Length; i++) into[i] = (float)(i switch { 0 => c.Deck, 1 => c.Veil, 2 => c.Heaps, 3 => c.Tower, 4 => c.Rain, 5 => c.Thunder, 6 => at, 7 => e * k, 8 => s * k, _ => 0 }); return true;
+        }
+        /// <summary>Metres a second of wind in blocks a second on the map.</summary>
+        double Drifting => 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay);
 
         // ------------------------------------------------------------ the air where the player is
 
@@ -44,7 +56,7 @@ namespace WeatherWerks
             double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Ceiling(gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
             if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
             weather.Game.CloudLevelRel = (float)((weather.Sea + level) / api.World.BlockAccessor.MapSizeY);
-            Sky.Wind(m, days, level, 0, out double e, out double s); double scale = 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay); driftX = e * scale; driftZ = s * scale;
+            Sky.Wind(m, days, level, 0, out double e, out double s); double scale = Drifting; driftX = e * scale; driftZ = s * scale;
             strength = (float)weather.Strength(p.X, Math.Max(p.Y, weather.Sea), p.Z);
             weather.Wind(p.X, Math.Max(p.Y, weather.Sea), p.Z, out double le, out double ls); double lx = LeanX + le * dt * 3, lz = LeanZ + ls * dt * 3, ll = Math.Sqrt(lx * lx + lz * lz); if (ll > .01) { LeanX = (float)(lx / ll); LeanZ = (float)(lz / ll); }
             // Fog lies on the ground when the air is full and hardly moves. Rain washes it out. And who climbs into the cloud has it around.

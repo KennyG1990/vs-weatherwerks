@@ -25,6 +25,6 @@ public sealed partial class Robot
         hooks.GetMethod("Out").Invoke(null, null); Check(why == "" && after >= before + 11, $"the hooks for the player's side fit this version of the game, {after - before} places {why}");
         // The line of the shader that lets plants lean is there once, as the hook expects.
         string file = Path.Combine(AppContext.BaseDirectory, "assets/game/shaderincludes/vertexwarp.vsh"), text = File.Exists(file) ? File.ReadAllText(file) : ""; Check(text.Split("worldPos.x += bend + strength *").Length == 2 && text.Contains("uniform float windSpeed;"), "the line of the shader for plants is as expected");
-        file = Path.Combine(AppContext.BaseDirectory, "assets/game/shaders/particlesquad.vsh"); text = File.Exists(file) ? File.ReadAllText(file) : ""; Check(text.Split("mvmat = mvmat * rotationZ(zangle);").Length == 2 && text.Contains("vec3 u = particleDir.xyz;") && text.Contains("u = normalize(u);"), "the line of the shader for rain is as expected");
+        file = Path.Combine(AppContext.BaseDirectory, "assets/game/shaders/particlesquad.vsh"); text = File.Exists(file) ? File.ReadAllText(file) : ""; Check(text.Split("mvmat = mvmat * rotationZ(zangle);").Length == 2 && text.Contains("in vec4 particleDir;"), "the line of the shader for rain is as expected");
     }
 }
