@@ -163,7 +163,7 @@ namespace WeatherWerks.Air
         // ------------------------------------------------------------ rain
 
         /// <summary>How much the large weather wants to rain here, without showers and before asking how dry the climate is.</summary>
-        public static double Large(in Mass m) => m.Lift + .2 * Math.Clamp((1012 - m.Pressure.V) / 14, -1.3, 1.3) - .35 * m.Sinking;
+        public static double Large(in Mass m) => m.Lift + .2 * Math.Clamp((1012 - m.Pressure.V) / 14, -1.3, 1.3) - .35 * m.Sinking - 1.6 * m.Eye;
 
         /// <summary>From here on it rains: high in a dry climate, low in a wet one. The table comes from <c>tests/Air calibrate</c> and makes the rain of a year what the game's own climate has.</summary>
         public static double Bar(double degrees, double climateRain)
@@ -179,7 +179,7 @@ namespace WeatherWerks.Air
         static double Slopes(in Mass m, in Ground g) => g.Climb * (.07 + .2 * Clamp01(m.Lift));
 
         /// <summary>How far the air is from raining: above zero it rains by that much, down to about half below zero there is low cloud.</summary>
-        public double Wet(in Mass m, double x, double z, double t, double climateRain, in Ground g, out double thunder) => Showers(Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), x, z, t, out thunder) + Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain);
+        public double Wet(in Mass m, double x, double z, double t, double climateRain, in Ground g, out double thunder) => (1 - m.Eye) * Showers(Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), x, z, t, out thunder) + Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain);
 
         /// <summary>Rain or snow as the game counts it, 0 to 1.</summary>
         public double Rain(double x, double z, double t, double climateRain, in Ground g) { var m = At(x, z, t); return Falls(Wet(m, x, z, t, climateRain, g, out _)); }

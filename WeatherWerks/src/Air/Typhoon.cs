@@ -55,7 +55,7 @@ namespace WeatherWerks.Air
             // Its own way comes on top, so the side towards the pole of a storm that goes west is the worse one.
             Going(t, out double ge, out double gs); double on = .45 * around * r / Math.Max(v, 1) * km / 86.4 / g.Haste; m.SpinX += e + ge * on; m.SpinZ += s + gs * on;
             double eye = (1 - Step(r, 14, 30)) * Step(v, 28, 40); double u = (r - Wall - 6) / 20, angle = Math.Atan2(dz * half, dx), arm = r < 60 ? 0 : .5 + .5 * Math.Cos(2 * angle - 5.5 * Math.Log(r / Wall)); arm *= arm;
-            double bands = Step(r, 55, 100) * (1 - Step(r, 260, 520)); m.Lift = (m.Lift + full * (1.5 * Math.Exp(-u * u) + bands * (.18 + 1.0 * arm) + .25 * (1 - Step(r, 60, 160)))) * (1 - eye); m.Sinking = Mix(m.Sinking, 1, eye);
+            double bands = Step(r, 55, 100) * (1 - Step(r, 260, 520)); m.Lift = (m.Lift + full * (1.5 * Math.Exp(-u * u) + bands * (.18 + 1.0 * arm) + .25 * (1 - Step(r, 60, 160)))) * (1 - eye); m.Sinking = Mix(m.Sinking, 1, eye); m.Eye = Math.Max(m.Eye, eye);
             m.Sheet = Math.Max(m.Sheet, full * (1 - Step(r, 170, 420)) * (.55 + .45 * arm)) * (1 - eye); m.Veil = Math.Max(m.Veil, full * (1 - Step(r, 700, 1150))) * (1 - .8 * eye); m.Tropical = Math.Max(m.Tropical, full * (1 - Step(r, 300, 700)) * (1 - eye));
         }
     }
@@ -68,6 +68,18 @@ namespace WeatherWerks.Air
         int stormAge;
         /// <summary>For trials: this storm and no other.</summary>
         public Typhoon OnlyStorm;
+
+        /// <summary>The strongest wind now of the nearest typhoon in metres a second, below zero where it turns to the right, and how many blocks to the east and south its middle is. 0 when none reaches here.</summary>
+        public double Nearest(double x, double z, double t, out double east, out double south)
+        {
+            t += Shift; east = south = 0; double best = Typhoon.Reach / Globe.KmPerBlock, wind = 0; ref var n = ref Around(x, z, t);
+            for (int i = 0, all = Only != null ? OnlyStorm == null ? 0 : 1 : n.Storms; i < all; i++)
+            {
+                var s = Only != null ? OnlyStorm : n.StormList[i]; double v = s.Power(t); if (v < 1) continue; s.Where(t, out double cx, out double cz); double dx = cx - x, dz = cz - z, r = Math.Sqrt(dx * dx + dz * dz); if (r >= best) continue;
+                best = r; east = dx; south = dz; wind = v * Globe.Half(Globe.Degrees(cz));
+            }
+            return wind;
+        }
 
         // Where they are born: every nine days of the weather one chance in two in each box, 3000 km wide and ten degrees tall.
         double StormRow => 1111 / Globe.KmPerBlock; double StormSlot => 3000 / Globe.KmPerBlock; double StormLife => 9 / Globe.Haste;

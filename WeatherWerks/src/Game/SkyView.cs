@@ -26,12 +26,12 @@ namespace WeatherWerks
 
         /// <summary>For other mods on the player's computer that draw a sky of their own, without a reference to this one: api.ObjectCache["weatherwerks.sky"] is a System.Func&lt;double, double, float[], bool&gt;.</summary>
         public const string Shared = "weatherwerks.sky";
-        /// <summary>The sky over a place (x and z in blocks) now. Fills in, as far as the list is long: closed deck, high veil, heaps, tower, rain or snow, thunder (each 0 to 1), blocks above the sea where the clouds begin, the wind up there in blocks a second as clouds drift, east and south, three places kept for haze and fog and 0 until then, and blocks above the sea that the tallest cloud here reaches. This order stays as it is, anything new comes at the end. From any thread. A question costs about two millionths of a second.</summary>
+        /// <summary>The sky over a place (x and z in blocks) now. Fills in, as far as the list is long: closed deck, high veil, heaps, tower, rain or snow, thunder (each 0 to 1), blocks above the sea where the clouds begin, the wind up there in blocks a second as clouds drift, east and south, then blocks to the east and to the south from here to the middle of the nearest typhoon and its strongest wind now in metres a second (below zero where it turns to the right, 0 when none reaches here), blocks above the sea that the tallest cloud here reaches, and blocks from the middle of a typhoon to its strongest wind. This order stays as it is, anything new comes at the end. From any thread. A question costs about two millionths of a second.</summary>
         bool Over(double x, double z, float[] into)
         {
             if (into == null) return false; double days = weather.Now, w = RainOf(x, z); var m = Sky.At(x, z, days); var g = Sky.Under(m, x, z, days); var c = Sky.Clouds(m, x, z, days, w, g); if (weather.Game.OverridePrecipitation is { } order) Sky.Ordered(ref c, order);
-            double at = Math.Max(0, g.Top) + Sky.Edge(c, Sky.Gap(m, days, w, c.Wet, c.Shade, g)); Sky.Wind(m, days, at, 0, out double e, out double s); double k = Drifting;
-            for (int i = 0; i < into.Length; i++) into[i] = (float)(i switch { 0 => c.Deck, 1 => c.Veil, 2 => c.Heaps, 3 => c.Tower, 4 => c.Rain, 5 => c.Thunder, 6 => at, 7 => e * k, 8 => s * k, 12 => at + Sky.Tall(c), _ => 0 }); return true;
+            double at = Math.Max(0, g.Top) + Sky.Edge(c, Sky.Gap(m, days, w, c.Wet, c.Shade, g)); Sky.Wind(m, days, at, 0, out double e, out double s); double k = Drifting, storm = Sky.Nearest(x, z, days, out double te, out double ts);
+            for (int i = 0; i < into.Length; i++) into[i] = (float)(i switch { 0 => c.Deck, 1 => c.Veil, 2 => c.Heaps, 3 => c.Tower, 4 => c.Rain, 5 => c.Thunder, 6 => at, 7 => e * k, 8 => s * k, 9 => te, 10 => ts, 11 => storm, 12 => at + Sky.Tall(c), 13 => Typhoon.Wall / Sky.Globe.KmPerBlock, _ => 0 }); return true;
         }
         /// <summary>Metres a second of wind in blocks a second on the map.</summary>
         double Drifting => 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay);
@@ -39,7 +39,7 @@ namespace WeatherWerks
         // ------------------------------------------------------------ the air where the player is
 
         /// <summary>Clouds at the player, drawn out over a few seconds.</summary>
-        double deck, tower, rain, gap, hail, white; double level = double.NaN; double driftX, driftZ, mist, inCloud, floor, breath; float strength;
+        double deck, tower, rain, gap, hail, white; double level = double.NaN, looked = double.NaN; double driftX, driftZ, mist, inCloud, floor, breath; float strength;
 
         /// <summary>Blocks above the sea where the clouds hang. The land around lifts them with it.</summary>
         public double Level => level;
@@ -54,7 +54,8 @@ namespace WeatherWerks
             deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; hail = c.Hail; Ring += (Sky.Ring(c) - Ring) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
             // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
             double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Edge(c, gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low, 185, veil * veil);
-            if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
+            // After a night's sleep it is there at once, like the clouds themselves.
+            bool leapt = !(Math.Abs(days - looked) < .02); looked = days; if (double.IsNaN(level) || k >= 1 || leapt) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
             weather.Game.CloudLevelRel = (float)((weather.Sea + level) / api.World.BlockAccessor.MapSizeY);
             Sky.Wind(m, days, level, 0, out double e, out double s); double scale = Drifting; driftX = e * scale; driftZ = s * scale;
             strength = (float)weather.Strength(p.X, Math.Max(p.Y, weather.Sea), p.Z);
@@ -138,7 +139,7 @@ namespace WeatherWerks
         }
 
         /// <summary>A sky of 40,000 tiles is not looked at anew every time: some of them each time, a thousand at most.</summary>
-        sealed class Turn { public int At, Length; public double Day = double.NaN; public int Age; }
+        sealed class Turn { public int At, Length; public double Day = double.NaN; public int Age; public float? Order; }
         readonly Turn classic = new(), fluffy = new(); int again = 1;
         /// <summary>The whole sky at once, after the weather or the clock was set.</summary>
         public void Anew() { again++; Look(1e9f); }
@@ -150,11 +151,11 @@ namespace WeatherWerks
 
         void Paint<T>(in T t, Turn turn, Vec3i centre, int windX, int windZ, int speed) where T : struct, ITiles
         {
-            double days = weather.Now; int n = t.Count, some = Math.Clamp(n / 8, 200, 1000); bool all = speed >= 32767 || turn.Length != n || turn.Age != again || !(Math.Abs(days - turn.Day) < .02); turn.Length = n; turn.Age = again; turn.Day = days;
+            double days = weather.Now; var order = weather.Game.OverridePrecipitation; int n = t.Count, some = Math.Clamp(n / 8, 200, 1000); bool all = speed >= 32767 || turn.Length != n || turn.Age != again || turn.Order != order || !(Math.Abs(days - turn.Day) < .02); turn.Length = n; turn.Age = again; turn.Order = order; turn.Day = days;
             for (int k = all ? n : some; k > 0; k--)
             {
                 int i = turn.At = (turn.At + 1) % n; t.At(i, out int gx, out int gz); double x = (centre.X + gx + .5) * size, z = (centre.Z + gz + .5) * size, w = RainOf(x, z);
-                var m = Sky.At(x, z, days); var c = Sky.Clouds(m, x, z, days, w, Sky.Under(m, x, z, days)); t.Aim(i, Sky.Look(c, centre.X + gx - windX, centre.Z + gz - windZ));
+                var m = Sky.At(x, z, days); var c = Sky.Clouds(m, x, z, days, w, Sky.Under(m, x, z, days)); if (order is { } v) Sky.Ordered(ref c, v); t.Aim(i, Sky.Look(c, centre.X + gx - windX, centre.Z + gz - windZ));
             }
             for (int i = 0; i < n; i++) t.Step(i, all ? 32767 : 110);          // from nothing to a full cloud in twelve seconds
         }

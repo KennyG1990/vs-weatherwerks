@@ -86,13 +86,13 @@ vec4 look(vec3 from, vec3 way, float most, float shake) {
 		if (t >= most2 || clear < .02) break; vec3 p = from + way * t; float h = clamp(p.y / tall, 0.0, 1.0); vec2 d = p.xz - middle(h); float far = length(d), w = wide(h), R = max(w * 1.75, h > .70 ? lidR : p.y < dustH + place.w ? dustR : 0.0);
 		if (far > R) { if (far > 3.0 * lidR && dot(d, way.xz) > 0.0) break; float jump = max((far - R) * .7, inner * .12 + .3), edge = way.y > .0001 ? (.70 * tall - p.y) / way.y : way.y < -.0001 ? (dustH + place.w - p.y) / way.y : -1.0;
 			t += edge > .0 ? min(jump, edge + .3 + shake * .5) : jump; continue; }          // never past the edge of the lid or of the dust in one go
-		float pace = max(inner * .10 + .25, (far > w * 1.8 ? .16 * core + .8 : w * .17)) * (sum == vec3(0) ? .4 + .6 * shake : 1.0); vec2 k = thick(p, d, h);
+		float pace = max(inner * .10 + .25, (far > w * 1.8 ? .16 * core + .8 : w * .17)) ; vec2 k = thick(p, d, h);
 		if (k.x > .01) {
 			float hide = 1.0 - exp(-k.x * pace * mix(4.4, 2.6, k.y) / (mix(inner, core, max(smoothstep(.65, .8, h), k.y)) * .7 + 1.5)), deep = smoothstep(0.0, 1.0, k.x); vec3 n = normalize(vec3(d.x, far * .35, d.y) + .001); float sun = .5 + .5 * dot(n, sunDir);
 			vec3 tint = mix(mix(vec3(.50, .52, .55), vec3(.80, .84, .88), wet), mix(vec3(.47, .39, .30), vec3(.92, .95, .97), wet), k.y);
-			vec3 own = tint * shade * (lit * mix(1.15, .62, deep) * (.8 + .2 * h) + sunlit * sun * sun * mix(.9, .45, deep)); sum += clear * hide * mix(own, deck, .85 * smoothstep(.80, 1.0, h + .10 * smoothstep(w, 2.6 * w, far))); clear *= 1.0 - hide;
+			vec3 own = tint * shade * (lit * mix(1.15, .62, deep) * (.8 + .2 * h) + sunlit * sun * sun * mix(.9, .45, deep)); sum += clear * hide * mix(own, deck, max(.85 * smoothstep(.80, 1.0, h + .10 * smoothstep(w, 2.6 * w, far)), .9 * (1.0 - lidUp) * smoothstep(.55, .75, h))); clear *= 1.0 - hide;
 		}
-		t += pace;
+		t += sum == vec3(0) ? pace * (.5 + .5 * shake) : pace;          // no two dots look at the same places, but each counts its step in full
 	}
 	return vec4(sum, 1.0 - clear);
 }
