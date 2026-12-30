@@ -41,7 +41,7 @@ namespace WeatherWerks
             double now = weather.Now; if (w.Power(now) <= 0) return; w.Where(now, out double x, out double z); int y = api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z); if (y <= 0) return;
             foreach (var e in api.World.GetEntitiesAround(new Vec3d(x, y + 18, z), (float)(3 * w.Core), 22, e => e is EntityItem or EntityAgent && Force.Here(e.Pos)))
             {
-                if (e is EntityPlayer me) { if (me.MountedOn == null || me.Player?.WorldData.CurrentGameMode != EnumGameMode.Survival) continue; double ex = 0, ez = 0, up = 0; w.AddTo(e.Pos.X, e.Pos.Z, now, 1, ref ex, ref ez, ref up); if (ex * ex + ez * ez + up * up > 45 * 45) me.TryUnmount(); continue; }
+                if (e is EntityPlayer me) { if (me.MountedOn == null || me.Player?.WorldData.CurrentGameMode != EnumGameMode.Survival) continue; double ex = 0, ez = 0, up = 0; w.AddTo(e.Pos.X, e.Pos.Z, now, 1, ref ex, ref ez, ref up); if (ex * ex + ez * ez + up * up > 45 * 45 && !Covered(api.World.BlockAccessor, e.Pos)) me.TryUnmount(); continue; }
                 if (!weather.Force.Kept(at.Set((int)e.Pos.X, (int)e.Pos.Y, (int)e.Pos.Z))) Pull(api, weather, w, e, now, dt);
             }
         }
@@ -54,6 +54,8 @@ namespace WeatherWerks
         }
 
         /// <summary>The height of what keeps the wind off a place: the top of the ground, of a roof or of the water. Leaves are none.</summary>
+        /// <summary>Under a roof, in a cellar or under water: there it takes nobody, awake or asleep.</summary>
+        public static bool Covered(IBlockAccessor a, EntityPos p) => Roof(a, (int)p.X, (int)p.Y, (int)p.Z) > p.Y + 1.2;
         static int Roof(IBlockAccessor a, int x, int y, int z)
         {
             int top = a.GetRainMapHeightAt(x, z); if (top <= y + 1) return top; var at = new BlockPos(x, top, z, 0);

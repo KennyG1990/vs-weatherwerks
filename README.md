@@ -108,9 +108,9 @@ On the southern half of the world north and south change places, and the low is 
 | 48 m/s | Glass |
 | 50 m/s | Fences, signs, ladders and wooden roofs |
 
-What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A tornado also takes leaves and wild plants.
+What stands in the lee, under a roof, is reinforced or belongs to a trader stays. A land claim of a player or of a town does not keep a storm off. A tornado also takes leaves and wild plants.
 
-**A tornado on your house stays there until the house is gone.** It takes the roof first and works its way down. It has 80 seconds for that in all, so of a castle or a whole village something is left. Boards, planks and mud brick fall to most of them, logs and rough stone only from about 70 m/s, brick and polished stone from 76. So build in stone, reinforce what matters, and have a cellar. None of it comes into a closed room.
+**A tornado on your house stays there until the house is gone.** It takes the roof first and works its way down. It has 80 seconds for that in all, so of a castle or a whole village something is left. Boards, planks and mud brick fall to most of them, logs and rough stone only from about 70 m/s, what you have chiselled from 72, brick and polished stone from 76. So build in stone, reinforce what matters, and have a cellar. None of it comes into a closed room.
 
 In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
 
@@ -125,7 +125,7 @@ In the middle latitudes a storm that reaches your crops comes some eight times a
 You can put WeatherWerks into a world that you already have.
 
 - **Weather, wind and clouds** change at once, everywhere.
-- **Land that exists stays as it is.** Its terrain and its climate do not change. A storm can take light things there like anywhere else, unless you [turn that off](#when-it-gets-rough) first.
+- **Land that exists stays as it is.** Its terrain and its climate do not change. A storm can take light things there like anywhere else, unless you [turn that off](#when-it-gets-rough) first. Your houses stay until you choose Everything.
 - **The new climates** with their deserts and rain forests are only in land that nobody has visited yet. Next to your old land they begin softly. To see them from the first step, start a new world.
 - Do you want the game's own climates in new land too? Turn off **Climate of new land by real causes** when you create or edit the world.
 - **You can take the mod out again.** The world goes on with the game's own weather. Take your instruments down first: one that still hangs somewhere turns into a block with a question mark, which you can break.

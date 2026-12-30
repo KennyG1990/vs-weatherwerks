@@ -5,6 +5,7 @@ using System.Reflection.Emit;
 using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
+using Vintagestory.API.Datastructures;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
@@ -23,6 +24,9 @@ namespace WeatherWerks
         public const string Setting = "weatherwerksStorm";
         /// <summary>0 nothing, 1 plants, 2 light things as well, 3 also light wood that stands free.</summary>
         public static int Allowed(ICoreAPI api) => api.World.Config.GetString(Setting, "everything") switch { "nothing" => 0, "plants" => 1, "everything" => 3, _ => 2 };
+
+        /// <summary>The game writes the setting only into a world that is made with the mod. One from before gets "Light things": nobody there was asked about houses.</summary>
+        public static void Settle(ITreeAttribute world, bool fresh) { if (!world.HasAttribute(Setting)) world.SetString(Setting, fresh ? "everything" : "light"); }
 
         // Looks for one player and for everybody, four times a second.
         const int Each = 12, All = 16, Around = 48; const double Rises = 24;
