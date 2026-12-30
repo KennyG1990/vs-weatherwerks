@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection.Emit;
 using HarmonyLib;
 using Vintagestory.API.Client;
@@ -39,12 +40,16 @@ namespace WeatherWerks
         {
             float h = Holds(b); return h > 1000 ? all > 2 ? h - 1000 : 0 : h < 0 ? all > 1 ? -h : 0 : all > 0 ? h : 0;
         }
+        // The game counts paintings in caves and the nests of locusts as cloth too.
+        static readonly string[] cloth = { "linen", "wool", "leather", "rug", "rushmat", "smallcarpet", "mediumcarpet", "largecarpet", "carpet" };
         // Below zero: a light thing and no plant. Above a thousand: only where everything may go.
         static float Holds(Block b)
         {
             if (b?.Code == null || b.Id == 0) return 0; string p = b.Code.Path; if (b is BlockCrop) return 24; if (p.StartsWith("sapling-")) return 34;
+            // What another mod has built stays, unless its maker says how strong a gust it bears. And nothing goes that holds something.
+            float says = b.Attributes?["weatherwerksHolds"].AsFloat(0) ?? 0; if (says > 0) return -Math.Min(says, 999); if (b.Code.Domain != "game" || b.EntityClass != null && !p.StartsWith("sign")) return 0;
             if (p.StartsWith("hay") || p.Contains("thatch") || p.StartsWith("slantedroofing") && (p.Contains("reed") || p.Contains("hay") || p.Contains("papyrus"))) return -34; if (p.StartsWith("paperlantern")) return -28;
-            if (b.BlockMaterial == EnumBlockMaterial.Cloth) return -36; if (Glass(b)) return -48;
+            if (b.BlockMaterial == EnumBlockMaterial.Cloth && cloth.Any(p.StartsWith)) return -36; if (Glass(b)) return -48;
             return b.BlockMaterial == EnumBlockMaterial.Wood && (p.Contains("fence") || p.StartsWith("sign") || p.StartsWith("ladder") || p.StartsWith("slantedroofing")) ? 1050 : 0;          // everything: 50
         }
         void Weigh() { var all = api.World.Blocks; holds = new float[all.Count]; allowed = Allowed(api); for (int i = 0; i < all.Count; i++) holds[i] = Holds(all[i], allowed); }

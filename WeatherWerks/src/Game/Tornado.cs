@@ -49,7 +49,7 @@ namespace WeatherWerks
         public static float Loose(Block b, int all)
         {
             if (b?.Code == null || b.Id == 0 || all < 2) return 0; float storm = Force.Holds(b, all); if (storm > 0) return storm;
-            if (b.BlockMaterial == EnumBlockMaterial.Leaves) return 40; if (b.BlockMaterial == EnumBlockMaterial.Plant && b.Replaceable > 500) return 28; string p = b.Code.Path; return all > 2 && b.EntityClass == null && (p.StartsWith("planks-") || p.StartsWith("plankslab-") || p.StartsWith("plankstairs-")) ? 62 : 0;
+            if (b.BlockMaterial == EnumBlockMaterial.Leaves) return 40; if (b.BlockMaterial == EnumBlockMaterial.Plant && b.Replaceable > 500) return 28; string p = b.Code.Path; return all > 2 && b.EntityClass == null && b.Code.Domain == "game" && (p.StartsWith("planks-") || p.StartsWith("plankslab-") || p.StartsWith("plankstairs-")) ? 62 : 0;
         }
 
         void Weigh() { int all = Force.Allowed(api); loose = new float[api.World.Blocks.Count]; for (int i = 0; i < loose.Length; i++) loose[i] = Loose(api.World.Blocks[i], all); }
