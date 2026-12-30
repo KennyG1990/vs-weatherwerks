@@ -1,11 +1,12 @@
-using System; using System.Diagnostics; using System.Linq;
+using System; using System.Diagnostics; using System.Linq; using System.Reflection;
 using Vintagestory.API.Common; using Vintagestory.API.Common.Entities; using Vintagestory.API.MathTools; using WeatherWerks; using WeatherWerks.Air;
 
 public sealed partial class Robot
 {
     /// <summary>A tornado and no other, at a place, that goes so many blocks a second to the east. It stands for a day of the game. Nothing takes it away.</summary>
+    static long tries;
     static void OnlyTwist(double x, double z, double top, double core, double speed = 0, bool spout = false)
-    { foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyTwister = top <= 0 ? null : new Twister { X = x, Z = z, Mid = s.Now, Half = 1, Drift = speed * 2880, Top = top, Core = core, Side = Globe.Half(s.Sky.Globe.Degrees(z)), Spout = spout, Key = 1, Id = 1, Cone = spout ? .2 : Math.Clamp((core - 3) / 6, 0, 2) }; s.Forget(); } }
+    { foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyTwister = top <= 0 ? null : new Twister { X = x, Z = z, Mid = s.Now, Half = 1, Drift = speed * 2880, Top = top, Core = core, Side = Globe.Half(s.Sky.Globe.Degrees(z)), Spout = spout, Key = 1, Id = s == Weather.Server ? ++tries : tries, Cone = spout ? .2 : Math.Clamp((core - 3) / 6, 0, 2) }; s.Forget(); } }
 
     /// <summary>A stone house with a door hole to the west around the player, who stands in its middle.</summary>
     void House(string[] _)
@@ -13,6 +14,13 @@ public sealed partial class Robot
         var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)e.Pos.X, z = (int)e.Pos.Z, g = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)), stone = Block("game:cobblestone-granite"), planks = Block("game:planks-oak-ud");
         for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) { bool edge = Math.Abs(i) == 4 || Math.Abs(j) == 4; World.SetBlock(planks, new BlockPos(x + i, g, z + j, 0)); for (int k = 1; k <= 4; k++) World.SetBlock(edge && !(i == -4 && Math.Abs(j) < 2 && k is 1 or 2 or 3 && i == -4 && Math.Abs(j) < 2) ? stone : 0, new BlockPos(x + i, g + k, z + j, 0)); World.SetBlock(planks, new BlockPos(x + i, g + 5, z + j, 0)); for (int k = 6; k < 26; k++) World.SetBlock(0, new BlockPos(x + i, g + k, z + j, 0)); }
         World.SetBlock(Block("game:torch-basic-lit-up"), new BlockPos(x + 3, g + 1, z + 3, 0)); e.TeleportToDouble(x + .5, g + 1, z + .5); Say("in the house");
+    }
+    /// <summary>What the tornado has torn so far, where it is, what it works on and what stands there.</summary>
+    void Tore(string[] _)
+    {
+        var w = Weather.Server; var one = w.Sky.OnlyTwister; double x = 0, z = 0; one?.Where(w.Now, out x, out z); const BindingFlags own = BindingFlags.Instance | BindingFlags.NonPublic; var near = (System.Collections.ICollection)typeof(Tornado).GetField("near", own).GetValue(w.Tornado); var sites = (System.Collections.IDictionary)typeof(Tornado).GetField("sites", own).GetValue(w.Tornado); string said = "";
+        foreach (var s in sites.Values) { double F(string f) => Convert.ToDouble(s.GetType().GetField(f).GetValue(s)); int sx = (int)F("X"), sz = (int)F("Z"), y = World.GetRainMapHeightAt(sx, sz); said += $"; at {sx} {sz} found {N(F("Found"), "0.00")} held {N(F("Held") * 2880)} s, on top {World.GetBlock(new BlockPos(sx, y, sz, 0)).Code}"; }
+        Say($"TORE {w.Tornado.Took}, {near.Count} near, middle {N(x)} {N(z)}, held {N((one?.Held ?? 0) * 2880)} s{said}");
     }
     /// <summary>So many blocks to the east, above what stands there.</summary>
     void Away(string[] a) { var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)(e.Pos.X + D(a)[0]), z = (int)e.Pos.Z, y = World.GetRainMapHeightAt(x, z) + 3; World.SetBlock(Block("game:planks-oak-ud"), new BlockPos(x, y, z, 0)); e.TeleportToDouble(x + .5, y + 1, z + .5); Say("away"); }
@@ -28,9 +36,10 @@ public sealed partial class Robot
     void Twist(string[] _)
     {
         var w = Weather.Server; int x = (int)Spawn.X, z = (int)Spawn.Z + 60, y = World.GetRainMapHeightAt(x, z) + 1; Later("twist");
+        // In the running game nobody is there, so the land comes first and its height after that.
         sapi.WorldManager.LoadChunkColumnPriority((x - 80) / 32, (z - 80) / 32, (x + 80) / 32, (z + 80) / 32, new Vintagestory.API.Server.ChunkLoadOptions { OnLoaded = () =>
         {
-            int leaf = sapi.World.Blocks.First(b => b.Code?.Path.StartsWith("leaves-placed-oak") == true || b.Code?.Path.StartsWith("leaves-grown-oak") == true).Id, planks = Block("game:planks-oak-ud"), stone = Block("game:cobblestone-granite"); var kinds = new[] { leaf, planks, stone };
+            y = World.GetRainMapHeightAt(x, z) + 1; int leaf = sapi.World.Blocks.First(b => b.Code?.Path.StartsWith("leaves-placed-oak") == true || b.Code?.Path.StartsWith("leaves-grown-oak") == true).Id, planks = Block("game:planks-oak-ud"), stone = Block("game:cobblestone-granite"); var kinds = new[] { leaf, planks, stone };
             void Lay() { for (int i = -24; i <= 24; i++) for (int j = -24; j <= 24; j++) World.SetBlock(kinds[((i + 60) / 2 + (j + 60) / 2) % 3], new BlockPos(x + i, y, z + j, 0)); } Lay(); double[] Left(int id, double from, double to) { int all = 0, there = 0; for (int i = -24; i <= 24; i++) for (int j = -24; j <= 24; j++) { double r = Math.Sqrt(i * i + j * j); if (r < from || r >= to || kinds[((i + 60) / 2 + (j + 60) / 2) % 3] != id) continue; all++; if (World.GetBlock(new BlockPos(x + i, y, z + j, 0)).Id == id) there++; } return new[] { (double)there / all, all }; }
             Only(Array.Empty<Whirl>()); OnlyTwist(x, z, 75, 8); var t = w.Sky.OnlyTwister; t.Where(w.Now, out double cx, out double cz); t.X -= cx - x; t.Z -= cz - z; w.Forget();
             double v = w.Strength(x + 8, y + 1, z) * 15, far = w.Strength(x + 130, y + 1, z) * 15; Check(v > 55 && far < 12, $"the world has {N(v)} m/s at its core and {N(far)} at 130 blocks"); Check(w.Up(x, y + 8, z) * 15 > 15, $"and {N(w.Up(x, y + 8, z) * 15)} m/s upwards in the middle"); Check(w.Force.Blows(x + 8, z) < 40, "the storm that covers the land does not count it");
@@ -60,7 +69,7 @@ public sealed partial class Robot
             void Plate(int id) { for (int i = 6; i <= 10; i++) for (int j = -2; j <= 2; j++) { var p = new BlockPos(x + i, y + 4, z + j, 0); World.SetBlock(0, p); World.SetBlock(id, p, BlockLayersAccess.Fluid); } } Plate(Block("game:water-still-7")); double dived = Moved(8, .1); Plate(0); Check(dived == 0, $"and three blocks under water {N(dived)}");
             // Aboard: the ship's own way has no gusts, and who stands on what is no part of the land goes with it.
             double way = 12 / 15.0, blow = 13 / 15.0; Check(Force.Gust(way + blow, blow) < 34 && Force.Gust(way + blow, way + blow) > 34 && Math.Abs(Force.Gust(blow, blow) - 18.2) < .01 && Force.Gust(26 / 15.0, 26 / 15.0) > 34, $"a mill aboard at 12 blocks a second in 13 m/s feels gusts of {N(Force.Gust(way + blow, blow))}, one on land in 25 m/s {N(Force.Gust(way + blow, way + blow))}");
-            bool Goes(double up, bool stands) { e.Pos.SetPos(x + 30.5, World.GetRainMapHeightAt(x + 30, z) + 1 + up, z + .5); e.OnGround = stands; return Force.Aboard(e); } Check(!Goes(0, true) && Goes(12, true) && !Goes(12, false), "who stands on the land is no ship's passenger, who stands on something above it is, who falls is not");
+            bool Goes(double up, bool stands) { e.Pos.SetPos(x + 30.5, World.GetRainMapHeightAt(x + 30, z) + 1 + up, z + .5); e.OnGround = stands; e.World = sapi.World; return Force.Aboard(e); } Check(!Goes(0, true) && Goes(12, true) && !Goes(12, false), "who stands on the land is no ship's passenger, who stands on something above it is, who falls is not");
             // A trader and what is his are left alone, a hare beside is not.
             var claim = LandClaim.CreateClaim("trader"); claim.AddArea(new Cuboidi(x - 12, y - 2, z - 3, x - 5, y + 20, z + 3)); sapi.World.Claims.Add(claim); Entity Put(int dx, int dz) { var q = sapi.World.ClassRegistry.CreateEntity(hare); q.Pos.SetPos(x + dx + .5, y + 1, z + dz + .5); sapi.World.SpawnEntity(q); return q; } var his = Put(-8, 0); var wild = Put(0, -8);
             sapi.Event.RegisterCallback(_ => { t.Where(w.Now, out double nx, out double nz); t.X -= nx - x; t.Z -= nz - z; his.Pos.Motion.Set(0, 0, 0); wild.Pos.Motion.Set(0, 0, 0); double c1 = Cpu.Now; for (int i = 0; i < 5; i++) w.Tornado.Throw(t, .1f); double each = (Cpu.Now - c1) / 5; Check(his.Pos.Motion.Length() * 60 < 1 && wild.Pos.Motion.Length() * 60 > 4, $"a trader's animal gets {N(his.Pos.Motion.Length() * 60)} blocks a second, a wild one {N(wild.Pos.Motion.Length() * 60)}; {N(each, "0.000")} ms to look for bodies");
