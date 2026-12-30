@@ -1,24 +1,25 @@
-"""Pictures and checks in the real client, in a throwaway world. Uses the headless editor of the vs-live repository beside this one. Take the `game` lock first. Usage: client.py trial tools book winds weathers snow ranges lands, or client.py ships with the other mods in MORE. Pictures go to run/test/client-*/shots."""
+"""Pictures and checks in the real client, in a throwaway world. Uses the headless editor of the vs-live repository beside this one. Take the `game` lock first. Usage: client.py trial tools book winds weathers snow ranges lands, or client.py ships with the other mods in MORE. Pictures go to run/test/client-*/shots. The world is deleted at the end. If something failed, its logs stay beside the pictures."""
 import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid
 from pathlib import Path
-REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = REPO.parent / "vs-live"; sys.path.insert(0, str(REPO / "tools")); sys.dont_write_bytecode = True; import build
+REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = REPO.parent / "vs-live"; sys.path.insert(0, str(REPO / "tools")); sys.dont_write_bytecode = True; import build, scratch; scratch.folder()
 os.environ["VSLIVE_API_PORT"] = "47850"; sys.path.insert(0, str(ROOT / "scripts/harness/hotload8")); import test as h
 spec = importlib.util.spec_from_file_location("cb1", ROOT / "scripts/harness/crossbow1/test.py"); cb1 = importlib.util.module_from_spec(spec); spec.loader.exec_module(cb1)
 mods = [Path(m) for m in os.environ["BUILT"].split(";")] if os.environ.get("BUILT") else build.build(robot=True); assert not h.repo_processes("VsLive.Editor", "VsLive.Engine"), "an editor of that repository is already running"
-tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [shutil.copyfile(m, run / "data/Mods" / m.name) for m in [*mods, *(sorted((T / "with").glob("Sunbreak-*.zip"))[-1:] if not os.environ.get("PLAIN") else []), *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]          # the look is judged with the shader mod Sunbreak, PLAIN=1 leaves it out
+tag = uuid.uuid4().hex[:6]; run = T / f"client-{tag}"; scratch.sweep(T, "client-*/data", "client-*/blank"); (run / "data/Mods").mkdir(parents=True); shots = run / "shots"; shots.mkdir(); [(os.link if m.parent == T / "with" else shutil.copyfile)(m, run / "data/Mods" / m.name) for m in [*mods, *(sorted((T / "with").glob("Sunbreak-*.zip"))[-1:] if not os.environ.get("PLAIN") else []), *map(Path, filter(None, os.environ.get("MORE", "").split(";")))]]          # the look is judged with the shader mod Sunbreak, PLAIN=1 leaves it out
 blank = run / "blank"; (blank / "assets/weatherblank/lang").mkdir(parents=True); (blank / "assets/weatherblank/lang/en.json").write_text("{}"); (blank / "modinfo.json").write_text(json.dumps(dict(type="content", modid="weatherblank", name="Blank", version="0.0.1", dependencies={"game": "1.22.0"})))
 env = os.environ.copy(); env.update(VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="weather-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1", VSLIVE_PLAYSTYLE="surviveandbuild")
 [env.pop(k, None) for k in ("VSLIVE_TEST_WORLD", "VSLIVE_MCP_TOKEN")]
 for k in ("VSLIVE_DATA_PATH", "VSLIVE_PREFS_PATH", "VSLIVE_MCP_AGENTS_PATH"): os.environ[k] = env[k]
-t0 = time.time(); logs = [run / "data/Logs/server-main.log", run / "data/Logs/client-main.log"]
-def say(*a): print(f"[{time.time() - t0:4.0f}s]", *a, flush=True)
-def lines(): return [l.split("[wt] ", 1)[1] for f in logs if f.exists() for l in f.read_text("utf-8", "replace").splitlines() if "[wt] " in l]
+t0 = time.time(); logs = [scratch.Log(run / "data/Logs" / n) for n in ("server-main.log", "client-main.log")]; failed = 0
+def say(*a):
+    global failed; failed += str(a[0]).startswith("FAIL"); print(f"[{time.time() - t0:4.0f}s]", *a, flush=True)
+def lines(): return [l.split("[wt] ", 1)[1] for f in logs for l in f.read().splitlines() if "[wt] " in l]
 def do(c, until=None, secs=60):
     n = len(lines()); h.api("command", {"text": c}); end = time.time() + secs
     while until and time.time() < end:
         new = lines()[n:]
         if any(until in l for l in new): [say(l[:400]) for l in new if not l.startswith("DONE")]; return new
-        time.sleep(.15)
+        time.sleep(.25)
     if until: say("FAIL no answer to", c); slow()
 busy = 0
 def slow():
@@ -101,5 +102,7 @@ finally:
     except Exception as e:
         say("FAIL the game did not close by itself:", e)          # only the one started here is ended
         ask = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*" + run.name + "*' -and $_.Name -like 'VsLive.E*' } | ForEach-Object { taskkill /F /PID $_.ProcessId }"; subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True)
-    for n in ("clientsettings.json", "clientsettings.json.bkp", "clientsettings.bkp"): (run / "data" / n).unlink(missing_ok=True)          # copies hold sign-in data
-    errs = {l[20:280] for f in logs if f.exists() for l in f.read_text("utf-8", "replace").splitlines() if re.search(r"\[(Error|Fatal)\]|Exception|weatherwerks.*(missing|not found|could not)", l, re.I)}; print(*sorted(errs)[:12], shots, sep="\n")
+    errs = {l[20:280] for f in logs for l in f.read().splitlines() if re.search(r"\[(Error|Fatal)\]|Exception|weatherwerks.*(missing|not found|could not)", l, re.I)}; print(*sorted(errs)[:12], shots, sep="\n"); [f.close() for f in logs]
+    if failed or errs or sys.exc_info()[0]: [shutil.copyfile(f.path, run / f.path.name) for f in logs if f.path.is_file()]
+    for n in ("data", "blank"): scratch.drop(run / n)          # the copied client settings in there hold sign-in data
+    [(run / n).unlink(missing_ok=True) for n in ("prefs.json", "agents.json")]

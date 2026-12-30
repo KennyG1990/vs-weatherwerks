@@ -2,12 +2,12 @@
 import hashlib, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-T = Path(__file__).resolve().parent; REPO = T.parents[1]; W = REPO / "run/air"; W.mkdir(parents=True, exist_ok=True); EXE = W / "out/air.exe"; MAPS = W / "maps"
+T = Path(__file__).resolve().parent; REPO = T.parents[1]; W = REPO / "run/air"; W.mkdir(parents=True, exist_ok=True); EXE = W / "out/air.exe"; MAPS = W / "maps"; sys.path.insert(0, str(REPO / "tools")); import scratch
 def build():
     files = sorted([*(REPO / "WeatherWerks/src/Air").glob("*.cs"), *(T / "src").glob("*.cs"), T / "air.csproj.txt"]); mark = hashlib.sha256(b"".join(f.read_bytes() for f in files)).hexdigest(); seen = W / "built.txt"
     if EXE.exists() and seen.exists() and seen.read_text() == mark: return
     (W / "air.csproj").write_text((T / "air.csproj.txt").read_text().replace("SRC", (REPO / "WeatherWerks/src/Air").as_posix()).replace("TESTS", (T / "src").as_posix()))
-    b = subprocess.run(["dotnet", "build", str(W), "-c", "Release", "-o", str(W / "out"), "--nologo", "-v", "q", "-p:UseSharedCompilation=false", "-nodeReuse:false"], capture_output=True, text=True)
+    scratch.folder(); b = subprocess.run(["dotnet", "build", str(W), "-c", "Release", "-o", str(W / "out"), "--nologo", "-v", "q", "-p:UseSharedCompilation=false", "-nodeReuse:false"], capture_output=True, text=True)
     if b.returncode: sys.exit("\n".join(sorted({l.strip()[:300] for l in b.stdout.splitlines() if "error" in l})))
     seen.write_text(mark)
 build(); parts = sys.argv[1:] or ["low", "large", "year", "damp", "land", "climate", "typhoon", "spells", "signs", "twister", "gales", "far", "cost"]; bad = 0

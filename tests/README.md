@@ -4,7 +4,7 @@ Each command prints PASS or FAIL for every single check and ends with an error c
 
 | Command | What it checks | Needs |
 |---|---|---|
-| `python tests/run.py` | Everything below that needs no picture, two servers at a time, one with `ONE=1` | the game, about fifteen minutes |
+| `python tests/run.py` | Everything below that needs no picture, one server after another, two at a time with `TWO=1` | the game, about half an hour |
 | `python tests/Air/run.py` | The air model by itself: winds, belts, fronts, a year of rain and temperature, typhoons, tornadoes, hail, dry spells, how often a storm breaks something, how often a sign is right, cost | .NET 10, a few minutes, `THREADS=2` on a full computer |
 | `python tests/Air/run.py maps` | Draws weather maps to `run/air/maps` | Python with numpy and matplotlib |
 | `python tests/Air/run.py calibrate` | Fits the rain table to the game's own climate. After every change to the model | a minute |
@@ -18,5 +18,18 @@ Each command prints PASS or FAIL for every single check and ends with an error c
 | `python tests/server.py together` | What the game's thread spends on weather with all mods of the family, calm and in the worst storm | the game, their zips in `run/test/with` |
 | `python tests/server.py without` | A world with the mod goes on without it | the game |
 | `python tests/client.py trial` | Pictures of the sky around one low in the real client. More parts: tools book winds weathers snow ranges lands twisters typhoon ships | the game, the vs-live repository beside this one, the `game` lock |
+
+## What a run leaves
+
+Worlds, temporary files and what the game unpacks go into one folder per run and are deleted when it ends, also when it fails. The last line says how many files that were. These stay:
+
+| Where | What |
+|---|---|
+| `run/reports` | The result of every part, from `run.py` |
+| `run/reports/failed/<part>` | The logs of a part that failed, until it fails again |
+| `run/test/client-*/shots` | The pictures |
+| `run/build`, `run/air` | What is built, so that only changes are built again |
+
+The folder of a run lies in `.tmp` of the workspace if there is one, else in the temporary folder of the computer. Worlds with downloaded mods stay in `run/test`, because a workspace may leave `.tmp` out of its virus scan.
 
 `tests/Robot` is a small mod that asks the running game for its weather the way any other mod does. It is only for these tests and never gets into a package.

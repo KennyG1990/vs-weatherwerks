@@ -1,6 +1,7 @@
 """Builds the mod against the installed game and packs run/dist/weatherwerks.zip. With --robot also the test mod, into run/test, never into the package. Only what changed is built."""
 import hashlib, json, os, subprocess, sys, zipfile
 from pathlib import Path
+import scratch
 REPO = Path(__file__).resolve().parents[1]; G = Path(os.environ.get("VINTAGE_STORY") or Path(os.environ["APPDATA"]) / "Vintagestory"); W = REPO / "run/build"; MOD = REPO / "WeatherWerks"
 REFS = [G / n for n in ("VintagestoryAPI.dll", "VintagestoryLib.dll", "Mods/VSEssentials.dll", "Mods/VSSurvivalMod.dll", "Mods/VSCreativeMod.dll", "Lib/0Harmony.dll", "Lib/protobuf-net.dll", "Lib/cairo-sharp.dll", "Lib/Newtonsoft.Json.dll")]
 def compile(name, src, refs, version):
@@ -12,7 +13,7 @@ def compile(name, src, refs, version):
 <AssemblyVersion>{number}</AssemblyVersion><FileVersion>{number}</FileVersion><InformationalVersion>{version}</InformationalVersion><IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 <EnableDefaultCompileItems>false</EnableDefaultCompileItems><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><GenerateDependencyFile>false</GenerateDependencyFile><DebugType>none</DebugType><PathMap>{REPO}=/src</PathMap></PropertyGroup>
 <ItemGroup><Compile Include="{src}/**/*.cs" />{"".join(f'<Reference Include="{r}" Private="false" />' for r in refs)}</ItemGroup></Project>""", "utf-8")
-    b = subprocess.run(["dotnet", "build", str(d), "-c", "Release", "-o", str(d / "out"), "--nologo", "-v", "q", "-warnaserror", "-p:UseSharedCompilation=false", "-nodeReuse:false"], capture_output=True, text=True)
+    scratch.folder(); b = subprocess.run(["dotnet", "build", str(d), "-c", "Release", "-o", str(d / "out"), "--nologo", "-v", "q", "-warnaserror", "-p:UseSharedCompilation=false", "-nodeReuse:false"], capture_output=True, text=True)
     if b.returncode: sys.exit(f"{name} does not build:\n" + "\n".join(sorted({l.strip()[:300] for l in b.stdout.splitlines() if "error" in l})))
     seen.write_text(mark); return dll
 def pack(to, dll, root, more=()):
