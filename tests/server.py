@@ -2,7 +2,7 @@
 import json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(REPO / "tools")); import build
-GAME = build.G; T = REPO / "run/test"
+GAME = build.G; T = REPO / "run/test"; WITH = Path(os.environ.get("WITH") or T / "with")          # the other mods as zips
 def port():
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
 class Server:
@@ -41,6 +41,10 @@ def main(parts):
     mods = build.build(robot=True); good = True
     if "storms" in parts:
         s = Server("storms", mods); ok = s.start() and s.ask("storm"); ok = ok and s.ask("twist"); rc = s.stop(); this = report("what storms do", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "airs" in parts:          # alone, and with an Atlas Core that asks for the air (after 0.3.0-rc.12)
+        s = Server("airs", mods); ok = s.start() and s.ask("airs"); rc = s.stop(); this = report("the air to fly in", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+        more = sorted(WITH.glob("AtlasCore*.zip")); assert len(more) == 1, f"put one Atlas Core into {WITH}, or name its folder with WITH"
+        s = Server("airs-with", [*mods, *more]); ok = s.start() and s.ask("airs", "with"); rc = s.stop(); this = report("the same with Atlas Core", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "low" in parts:
         s = Server("low", mods); t = time.time(); ok = s.start(); print(f"server up in {time.time() - t:.0f} s"); ok = ok and s.ask("low"); ok = ok and s.ask("mills"); ok = ok and s.ask("hang"); ok = ok and s.ask("hooks"); ok = ok and s.ask("keep"); rc = s.stop(); good &= report("one low", s, ok, rc)
         ok = s.start() and s.ask("keep"); rc = s.stop(); good &= report("after a restart", s, ok, rc)

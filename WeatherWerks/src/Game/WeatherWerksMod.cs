@@ -11,7 +11,7 @@ namespace WeatherWerks
         /// <summary>After the game's own weather and temperature have started.</summary>
         public override double ExecuteOrder() => 1.5;
 
-        public override void Start(ICoreAPI api) { this.api = api; LandMap.Register(api); api.RegisterBlockClass("WeatherWerksInstrument", typeof(BlockInstrument)); api.RegisterBlockEntityClass("WeatherWerksInstrument", typeof(Instrument)); Hooks.In(api.Side == EnumAppSide.Client); hooked = true; }
+        public override void Start(ICoreAPI api) { this.api = api; LandMap.Register(api); api.RegisterBlockClass("WeatherWerksInstrument", typeof(BlockInstrument)); api.RegisterBlockEntityClass("WeatherWerksInstrument", typeof(Instrument)); Hooks.In(api.Side == EnumAppSide.Client); Flying.In(api); hooked = true; }
 
         // The size of the world and its latitude are known once the map generator is set up. That is before the first land is made, and again when somebody has the generator set up anew.
         public override void StartServerSide(ICoreServerAPI api)
@@ -37,7 +37,7 @@ namespace WeatherWerks
         public override void Dispose()
         {
             if (api?.Side == EnumAppSide.Client) { halo?.Dispose(); halo = null; funnel?.Dispose(); funnel = null; view?.Dispose(); view = null; Weather.Client?.Dispose(); Weather.Client = null; } else if (Weather.Server?.Api == api) { Weather.Server.Dispose(); Weather.Server = null; NewLand.Read.Forget(); }
-            if (hooked) Hooks.Out(); hooked = false;
+            if (hooked) { Hooks.Out(); Flying.Out(); } hooked = false;
         }
     }
 }

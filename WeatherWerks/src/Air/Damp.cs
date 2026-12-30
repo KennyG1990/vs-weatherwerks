@@ -24,6 +24,14 @@ namespace WeatherWerks.Air
         /// <summary>Relative humidity, 0 to 1, from the degrees between temperature and dew point.</summary>
         public static double Humidity(double celsius, double gap) => Full(celsius - gap) / Full(celsius);
 
+        /// <summary>The air gets this much colder with every block up, in the game as outdoors: 6.3 degrees in a thousand metres.</summary>
+        public const double Cooler = .158;
+        /// <summary>
+        /// Pressure of the water vapour so many blocks above the ground, in pascals, from what it is at the ground and how warm it is there. It falls to a tenth in 5000 metres, as balloons have measured it in the free air (Suering),
+        /// much faster than the air itself. There is never more of it than the air up there can hold. What is too much is cloud.
+        /// </summary>
+        public static double Aloft(double vapour, double celsius, double above) { double up = Math.Max(0, above); return Math.Min(vapour * Math.Pow(10, -up * MetresUp / 5000), Full(celsius - Cooler * up)); }
+
         /// <summary>How cold air of this temperature feels on the skin in a wind, by the table that weather services publish for frost and up to 10 degrees. Above that the difference fades, and at 33 degrees, as warm as skin, wind takes nothing.</summary>
         public static double Feels(double celsius, double wind)
         {

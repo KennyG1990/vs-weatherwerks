@@ -13,6 +13,7 @@ Each command prints PASS or FAIL for every single check and ends with an error c
 | `python tests/server.py climate dice oldland` | New land gets its deserts and rain forests, the setting turns that off, land that exists stays as it is | the game |
 | `python tests/server.py year` | Temperature, frost and rain of four years at 24 places, with the mod and without. Snow in winter and none in summer | the game |
 | `python tests/server.py cost` | What the weather costs a server with 20 places loaded far apart | the game |
+| `python tests/server.py airs` | Pressure and water in the air that something flies in, alone and with Atlas Core: the density around a body in a low and in a high | the game, an Atlas Core after 0.3.0-rc.12 in `run/test/with`, or `WITH=folder` |
 | `python tests/server.py ships` | Waves run with this wind, with Atlas Core and Horizons & Hulls as published | the game, the two zips in `run/test/with` |
 | `python tests/server.py storms` | What a storm and a tornado take and what they leave, shelter, lightning and the mast, and what that costs | the game |
 | `python tests/server.py together` | What the game's thread spends on weather with all mods of the family, calm and in the worst storm | the game, their zips in `run/test/with` |
