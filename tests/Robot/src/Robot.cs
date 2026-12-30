@@ -12,7 +12,7 @@ public sealed partial class Robot : ModSystem
     public override double ExecuteOrder() => 2;
     public override void StartServerSide(ICoreServerAPI api)
     {
-        sapi = api; var parts = new Dictionary<string, Action<string[]>> { ["low"] = Low, ["keep"] = Keep, ["put"] = Put, ["real"] = _ => { Only(null); }, ["say"] = SayHere, ["stand"] = Stand, ["land"] = LandTrue, ["climate"] = NewClimate, ["oldland"] = OldLand, ["cost"] = CostOf };
+        sapi = api; var parts = new Dictionary<string, Action<string[]>> { ["low"] = Low, ["keep"] = Keep, ["put"] = Put, ["real"] = _ => { Only(null); }, ["say"] = SayHere, ["stand"] = Stand, ["land"] = LandTrue, ["climate"] = NewClimate, ["oldland"] = OldLand, ["cost"] = CostOf, ["year"] = YearHere, ["snow"] = SnowHere };
         api.ChatCommands.Create("wt").RequiresPrivilege("controlserver").WithArgs(api.ChatCommands.Parsers.Word("part"), api.ChatCommands.Parsers.OptionalAll("more")).HandleWith(a =>
         {
             string part = (string)a[0]; bad = 0; try { parts[part](((string)a[1] ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)); } catch (Exception e) { Say("FAIL " + part + " broke off: " + e); }

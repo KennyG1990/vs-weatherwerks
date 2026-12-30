@@ -27,7 +27,7 @@ namespace WeatherWerks
         // ------------------------------------------------------------ the air where the player is
 
         /// <summary>Clouds at the player, drawn out over a few seconds.</summary>
-        double deck, tower, rain, gap; double level = double.NaN; double driftX, driftZ; float strength;
+        double deck, tower, rain, gap; double level = double.NaN; double driftX, driftZ, mist, inCloud, floor; float strength;
 
         /// <summary>Blocks above the sea where the clouds hang.</summary>
         public double Level => level;
@@ -43,6 +43,18 @@ namespace WeatherWerks
             weather.Game.CloudLevelRel = (float)((weather.Sea + level) / api.World.BlockAccessor.MapSizeY);
             Sky.Wind(m, days, level, 0, out double e, out double s); double scale = 86.4 / Sky.Globe.KmPerBlock * Sky.Globe.Haste * 60 * api.World.Calendar.CalendarSpeedMul / (3600 * api.World.Calendar.HoursPerDay); driftX = e * scale; driftZ = s * scale;
             strength = (float)weather.Strength(p.X, Math.Max(p.Y, weather.Sea), p.Z);
+            // Fog lies on the ground when the air is full and hardly moves. Rain washes it out. And who climbs into the cloud has it around.
+            double ground = api.World.BlockAccessor.GetRainMapHeightAt((int)p.X, (int)p.Z) - weather.Sea, slow = weather.Strength(p.X, weather.Sea + 2, p.Z) * Sky.GameWind; mist += (Step(gap, 1.25, .62) * (1 - Step(slow, 2.5, 6)) * (1 - Step(c.Rain, 0, .06)) - mist) * k; floor = k >= 1 ? ground : floor + Math.Clamp(ground - floor, -4 * dt, 4 * dt);
+            inCloud = deck * Step(p.Y - weather.Sea, level - 3, level + 5) * (1 - Step(p.Y - weather.Sea, level + 24, level + 34)); Far(p, dt);
+        }
+
+        float wait;
+        /// <summary>A storm that has not come yet is heard and seen from far off: a rumble and a glow on the clouds, weaker the further away it is.</summary>
+        void Far(Vintagestory.API.Common.Entities.EntityPos p, float dt)
+        {
+            wait -= dt; if (wait > 0) return; wait = 1; var r = api.World.Rand; double way = 250 + 750 * r.NextDouble(), turn = r.NextDouble() * Math.PI * 2; if (weather.Thunder(p.X + way * Math.Cos(turn), p.Z + way * Math.Sin(turn)) < r.NextDouble() * 2.5) return;
+            float near = (float)(1 - way / 1100), under = (float)Clamp01((weather.Sea - p.Y) / 30); wait = 2.5f; ((WeatherSystemClient)weather.Game).simLightning?.CreateSceneFlash(.06f + .1f * near, .2f + .5f * near);
+            api.Event.RegisterCallback(_ => api.World.PlaySoundAt(new AssetLocation("sounds/weather/lightning-distant.ogg"), 0, 0, 0, null, EnumSoundType.Weather, .7f + .25f * near + .1f * (float)r.NextDouble(), 32, (.15f + .75f * near) * (1 - under)), (int)(way * 4));
         }
 
         /// <summary>Light and haze. The game asks for this every frame.</summary>
@@ -50,7 +62,7 @@ namespace WeatherWerks
         {
             if (reader != ((WeatherSystemClient)weather.Game).WeatherDataAtPlayer) return; var d = reader.BlendedWeatherData; var a = d.Ambient; float grey = (float)Clamp01(Math.Max(.55 * deck + .45 * rain, .9 * tower)), damp = (float)Sky.Humidity(15, gap);
             a.SceneBrightness.Set(1 - .33f * grey, 1); a.FogBrightness.Set(1 - .42f * grey, 1); a.CloudBrightness.Set(1, 1); a.CloudDensity.Set((float)deck, 1);
-            a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FlatFogDensity.Set(0, 0); a.FlatFogYPos.Set(0, 0);
+            a.FogDensity.Set(.0007f + .0016f * damp * damp * damp + .0045f * (float)rain, 1); a.FogDensity.Value += (float)(.045 * inCloud + .004 * mist); a.FlatFogDensity.Set(-.16f * (float)mist, 1); a.FlatFogYPos.Set((float)(floor + 7), 1);
             d.nearLightningRate = d.distantLightningRate = 0; d.lightningMinTemp = 5; d.snowThresholdTemp = 1.5f; d.BlendedPrecType = d.nowPrecType = EnumPrecipitationType.Auto; d.curWindSpeed.X = strength;
         }
 

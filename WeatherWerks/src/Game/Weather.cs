@@ -21,15 +21,15 @@ namespace WeatherWerks
         public readonly ICoreAPI Api; public readonly WeatherSystemBase Game; public readonly Sky Sky; public readonly int Sea; readonly IGameCalendar calendar;
         public double Now => calendar.TotalDays;
         /// <summary>On the server only.</summary>
-        internal SnowRecord Snow; readonly LandMap land;
-        public void Dispose() => land?.Dispose();
+        internal SnowRecord Snow; readonly LandMap land; readonly Storms storms;
+        public void Dispose() { land?.Dispose(); storms?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
             Api = api; Game = game; calendar = api.World.Calendar; Sea = api.World.SeaLevel; var config = api.World.Config;
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
-            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) Snow = new SnowRecord(server, (WeatherSystemServer)game);
+            Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); }
             Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, Forget);
         }
 
@@ -77,6 +77,9 @@ namespace WeatherWerks
 
         /// <summary>Relative humidity, 0 to 1, for air of this temperature.</summary>
         public double Humidity(double x, double z, double days, double celsius) { ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w); return Sky.Humidity(celsius, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground)); }
+
+        /// <summary>How thundery it is here now, 0 to 1. Too cold for thunder it is snow.</summary>
+        public double Thunder(double x, double z) { double days = Now; ref Cell c = ref At(x, z, days); double t = Cover(x, z, days, Climate(ref c)).Thunder; return t < .05 || Sky.Globe.Usual(days, c.Mass.Degrees.V) + c.Mass.Warmth.V < 5 ? 0 : t; }
 
         /// <summary>And upwards, over sunny ground, slopes and under thunderclouds. The land below is what the game has there now.</summary>
         public double Up(double x, double y, double z)

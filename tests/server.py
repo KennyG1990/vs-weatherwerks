@@ -12,7 +12,7 @@ class Server:
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("VSLIVE_") and k.upper() not in ("DOTNET_STARTUP_HOOKS", "DOTNET_MODIFIABLE_ASSEMBLIES")}; env["APPDATA"] = env["LOCALAPPDATA"] = str(self.data)
         self.cmd = [str(GAME / "VintagestoryServer.exe"), "--dataPath", str(self.data)]; self.opt = dict(cwd=self.data, env=env, creationflags=subprocess.CREATE_NO_WINDOW | subprocess.IDLE_PRIORITY_CLASS)
         subprocess.run([*self.cmd, "--genconfig"], **self.opt, timeout=90, capture_output=True, check=True); f = self.data / "serverconfig.json"; c = json.loads(f.read_text("utf-8-sig"))
-        c.update(AdvertiseServer=False, Ip="127.0.0.1", Port=self.port, Upnp=False, WhitelistMode=1); c["WorldConfig"].update(WorldName=name, PlayStyle="surviveandbuild" if kind == "standard" else "creativebuilding", WorldType=kind, Seed=seed); c["WorldConfig"].setdefault("WorldConfiguration", {}); c["WorldConfig"]["WorldConfiguration"] = {**(c["WorldConfig"]["WorldConfiguration"] or {}), **(config or {})}; f.write_text(json.dumps(c, indent=2), "utf-8")
+        c.update(AdvertiseServer=False, Ip="127.0.0.1", Port=self.port, Upnp=False, WhitelistMode=1); c["WorldConfig"].update(WorldName=name, PlayStyle="surviveandbuild" if kind == "standard" else "creativebuilding", WorldType=kind, Seed=seed); c["WorldConfig"].setdefault("WorldConfiguration", {}); c["WorldConfig"]["WorldConfiguration"] = {**(c["WorldConfig"]["WorldConfiguration"] or {}), "worldClimate": "realistic", **(config or {})}; f.write_text(json.dumps(c, indent=2), "utf-8")
         (self.data / "Mods").mkdir(exist_ok=True); [shutil.copyfile(m, self.data / "Mods" / Path(m).name) for m in mods]
     def read(self): return self.log.read_text("utf-8-sig", "replace") if self.log.is_file() else ""
     def wait(self, what, secs):
@@ -51,6 +51,8 @@ def main(parts):
         s = Server("climate", mods, kind="standard"); ok = s.start() and s.ask("climate", "on"); rc = s.stop(); this = report("the climate of new land", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "cost" in parts:
         s = Server("cost", mods); ok = s.start() and s.ask("cost"); rc = s.stop(); this = report("what it costs", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "year" in parts:
+        s = Server("year", mods, config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("year") and s.ask("snow"); rc = s.stop(); this = report("a year for the farmer", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "dice" in parts:
         s = Server("dice", mods, kind="standard", config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("climate", "off"); rc = s.stop(); this = report("with the setting off", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "oldland" in parts:

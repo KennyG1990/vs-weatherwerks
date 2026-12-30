@@ -26,7 +26,7 @@ namespace WeatherWerks
             {
                 long key = round.Peek(); var map = api.WorldManager.GetMapRegion(key); var region = map == null ? null : game.getOrCreateWeatherSimForRegion(key, map);
                 // Somebody who comes home after twenty days finds twenty days of snow. The game goes no further back either.
-                if (region != null) { if (now - region.LastUpdateTotalHours > 480) region.LastUpdateTotalHours = now - 480; for (int owed; (owed = (int)(now - region.LastUpdateTotalHours)) > 0;) { region.UpdateSnowAccumulation(Math.Min(owed, 12)); if (watch.Elapsed.TotalMilliseconds > Longest) return; } }
+                if (region != null) { if (now - region.LastUpdateTotalHours > 480) region.LastUpdateTotalHours = now - 480; for (int owed; (owed = (int)(now - region.LastUpdateTotalHours)) > 0;) { double was = region.LastUpdateTotalHours; region.UpdateSnowAccumulation(Math.Min(owed, 12)); if (region.LastUpdateTotalHours == was) break; if (watch.Elapsed.TotalMilliseconds > Longest) return; } }
                 round.Dequeue();
             }
         }

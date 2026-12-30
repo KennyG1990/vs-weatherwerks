@@ -3,13 +3,16 @@ using Vintagestory.API.Common; using Vintagestory.API.MathTools; using Vintagest
 
 public sealed partial class Robot
 {
+    /// <summary>The game's own turn of the weather on the server, which the mod takes over.</summary>
+    static Action<float> TurnOf(WeatherSystemServer ws) => (Action<float>)Delegate.CreateDelegate(typeof(Action<float>), ws, typeof(WeatherSystemServer).GetMethod("OnServerGameTick", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
+
     /// <summary>Twenty players far apart: twenty places with the land around them loaded. The game's own work on the weather against ours, five hours of play, and what one question costs.</summary>
     void CostOf(string[] a)
     {
         Later("cost"); var spots = new List<Vec3d>(); for (int i = 0; i < 20; i++) spots.Add(new Vec3d(Spawn.X + (i % 5 - 2) * 9000, 5, Spawn.Z + (i / 5 - 2) * 9000)); int left = spots.Count * 9;
         void Go()
         {
-            var ws = sapi.ModLoader.GetModSystem<WeatherSystemServer>(); var tick = (Action<float>)Delegate.CreateDelegate(typeof(Action<float>), ws, typeof(WeatherSystemServer).GetMethod("OnServerGameTick", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)); int regions = sapi.WorldManager.AllLoadedMapRegions.Count; var keep = Weather.Server;
+            var ws = sapi.ModLoader.GetModSystem<WeatherSystemServer>(); var tick = TurnOf(ws); int regions = sapi.WorldManager.AllLoadedMapRegions.Count; var keep = Weather.Server;
             // The game calls five times a second. A day lasts 48 minutes.
             (double mean, double most) Work(int calls) { double sum = 0, most = 0; var w = new Stopwatch(); for (int i = 0; i < calls; i++) { sapi.World.Calendar.Add(.2f / 120); w.Restart(); tick(.2f); double ms = w.Elapsed.TotalMilliseconds; sum += ms; most = Math.Max(most, ms); } return (sum / calls / 6, most); }
             double Ask(Action<Vec3d> what) { var r = new Random(2); var w = Stopwatch.StartNew(); int n = 0; while (w.ElapsedMilliseconds < 700) { var s = spots[n / 200 % 20]; what(new Vec3d(s.X + r.Next(60), 6 + r.Next(3), s.Z + r.Next(60))); n++; if (n % 200 == 0) sapi.World.Calendar.Add(.001f); } return w.Elapsed.TotalMilliseconds * 1000 / n; }
