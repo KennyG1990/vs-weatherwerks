@@ -1,5 +1,5 @@
 using System; using System.Linq;
-using Vintagestory.API.Common; using Vintagestory.API.MathTools; using Vintagestory.API.Server; using WeatherWerks; using WeatherWerks.Air;
+using Vintagestory.API.Common; using Vintagestory.API.MathTools; using Vintagestory.API.Server; using Vintagestory.API.Util; using WeatherWerks; using WeatherWerks.Air;
 
 /// <summary>Sets for pictures.</summary>
 public sealed partial class Robot
@@ -17,5 +17,51 @@ public sealed partial class Robot
     {
         var v = D(a); var g = Weather.Server.Sky.Globe; var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)(Spawn.X + v[1]), z = (int)(Spawn.Z + (v[0] - g.Degrees(Spawn.Z).V) / g.Degrees(Spawn.Z).Z); Later("goto");
         sapi.WorldManager.LoadChunkColumnPriority((x - 48) / 32, (z - 48) / 32, (x + 48) / 32, (z + 48) / 32, new ChunkLoadOptions { OnLoaded = () => { int top = 0; for (int i = -20; i <= 20; i++) for (int j = -20; j <= 20; j++) top = Math.Max(top, World.GetRainMapHeightAt(x + i, z + j)); int planks = Block("game:planks-oak-ud"); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) World.SetBlock(planks, new BlockPos(x + i, top + 3, z + j, 0)); e.TeleportToDouble(x + .5, top + 4, z + .5); var c = World.GetClimateAt(new BlockPos(x, sapi.World.SeaLevel, z, 0), EnumGetClimateMode.WorldGenValues); Say($"at {N(v[0])} degrees, climate {N(c.Rainfall, "0.00")}, {N(c.Temperature)} C, standing at {top + 4}"); Finish(); } });
+    }
+
+    /// <summary>Forward to a time of the year, in twelfths, and an hour: date month hour. The time in between passes at once.</summary>
+    void Date(string[] a)
+    {
+        var v = D(a); var c = sapi.World.Calendar; double year = c.DaysPerYear, day = Math.Floor(v[0] / 12 * year) + v[1] / c.HoursPerDay, now = c.TotalDays % year, way = (day - now + year) % year; c.Add((float)(way * c.HoursPerDay)); Say($"month {c.Month}, hour {N(c.HourOfDay)}, season {c.GetSeason(sapi.World.AllOnlinePlayers[0].Entity.Pos.AsBlockPos)}");
+    }
+    void To(int x, int z, string what)
+    {
+        Later(what); var e = sapi.World.AllOnlinePlayers[0].Entity; sapi.WorldManager.LoadChunkColumnPriority((x - 48) / 32, (z - 48) / 32, (x + 48) / 32, (z + 48) / 32, new ChunkLoadOptions { OnLoaded = () =>
+        { int top = 0, w = Block("game:planks-oak-ud"); for (int i = -20; i <= 20; i++) for (int j = -20; j <= 20; j++) top = Math.Max(top, World.GetRainMapHeightAt(x + i, z + j)); for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) World.SetBlock(w, new BlockPos(x + i, top + 3, z + j, 0)); e.TeleportToDouble(x + .5, top + 4, z + .5); Say($"standing at {top + 4}, {N(top - sapi.World.SeaLevel, "0")} above the sea"); Finish(); } });
+    }
+    (int X, int Z)? found;
+    /// <summary>The two sides of a range in a west wind: range find, then range west and range east. The air is the same at both, only the land is not.</summary>
+    void Range(string[] a)
+    {
+        double km = Weather.Server.Sky.Globe.KmPerBlock; var land = Weather.Server.Sky.Land; LandMap.Server.Patient = true;
+        if (a[0] == "find")
+        {
+            double best = 0; for (int i = -40; i <= 40; i++) for (int j = -12; j <= 12; j++) { double x = Spawn.X + i * 384, z = Spawn.Z + j * 384; land.At(x, z, out double top, out _); land.At(x - 1100, z, out double w, out double seaW); land.At(x + 1100, z, out double e, out double seaE); double s = top - Math.Max(w, e) - 60 * (seaW + seaE); if (s > best) { best = s; found = ((int)x, (int)z); } }
+            LandMap.Server.Patient = false; Check(found != null, $"a range {N(best, "0")} blocks above the land on both sides, {found?.X - (int)Spawn.X} east and {found?.Z - (int)Spawn.Z} south of the start"); return;
+        }
+        LandMap.Server.Patient = false; var (fx, fz) = found.Value; int at = fx + (a[0] == "west" ? -500 : 900); Only(new[] { new Whirl { X = at, Z = fz - 420 / km, Born = Now - 42, Life = 100, Depth = -22, Size = 420, Pole = -1 } }); To(at, fz, "range");
+    }
+    /// <summary>A coast with the sea to the west or the east, without any weather from elsewhere.</summary>
+    void Coast(string[] a)
+    {
+        var land = Weather.Server.Sky.Land; LandMap.Server.Patient = true; double best = .5; (int, int)? here = null; for (int i = -60; i <= 60; i++) for (int j = -40; j <= 40; j++) { double x = Spawn.X + i * 512, z = Spawn.Z + j * 512; land.At(x, z, out double top, out double sea); if (sea > .3 || top < 1) continue; foreach (int side in new[] { -1, 1 }) { double wet = 0, dry = 0; for (int k = 1; k <= 4; k++) { land.At(x + side * k * 250, z, out _, out double s1); wet += s1 / 4; land.At(x - side * k * 250, z, out _, out double s2); dry += s2 / 4; } if (wet - dry > best) { best = wet - dry; here = ((int)x, (int)z); Say($"sea to the {(side < 0 ? "west" : "east")}"); } } }
+        LandMap.Server.Patient = false; if (here is not var (cx, cz)) { Say("no coast within reach"); return; } Only(Array.Empty<Whirl>()); To(cx, cz, "coast");
+    }
+    static int struck; static void Struck(Vec3d pos) { struck++; }
+    /// <summary>Counts the bolts from now on, and says how many there were since.</summary>
+    void Strikes(string[] a)
+    {
+        var h = new HarmonyLib.Harmony("weatherrobot-strikes"); var m = typeof(Vintagestory.GameContent.WeatherSystemServer).GetMethod("SpawnLightningFlash"); if (a.Length > 0 && a[0] == "from") { struck = 0; h.Patch(m, postfix: new HarmonyLib.HarmonyMethod(typeof(Robot).GetMethod(nameof(Struck), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic))); return; }
+        Say($"STRIKES {struck}"); h.UnpatchAll("weatherrobot-strikes");
+    }
+    /// <summary>Every recipe laid out in the crafting grid, with the first thing that fits in each place.</summary>
+    void Craft(string[] a)
+    {
+        var who = sapi.World.AllOnlinePlayers[0]; var made = new System.Collections.Generic.HashSet<string>(); foreach (var r in sapi.World.GridRecipes.Where(r => r.Output?.ResolvedItemStack?.Collectible.Code.Domain == "weatherwerks"))
+        {
+            var slots = Enumerable.Range(0, 9).Select(i => (ItemSlot)new DummySlot()).ToArray(); for (int y = 0; y < r.Height; y++) for (int x = 0; x < r.Width; x++) { var want = r.ResolvedIngredients[y * r.Width + x]; if (want == null) continue; var c = want.ResolvedItemStack?.Collectible ?? sapi.World.Collectibles.FirstOrDefault(q => q.Code != null && q.ItemClass == want.Type && WildcardUtil.Match(want.Code, q.Code, want.AllowedVariants)); if (c != null) slots[y * 3 + x].Itemstack = new ItemStack(c, want.Quantity); }
+            if (r.Matches(who, sapi.World, slots, 3)) made.Add(r.Output.ResolvedItemStack.Collectible.FirstCodePart());
+        }
+        Check(made.Count == 5, "can be made in the crafting grid: " + string.Join(", ", made));
     }
 }

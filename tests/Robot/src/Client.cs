@@ -1,0 +1,38 @@
+using System; using System.Collections.Generic; using System.Linq; using System.Reflection;
+using HarmonyLib; using Vintagestory.API.Client; using Vintagestory.API.Common; using Vintagestory.API.Config; using Vintagestory.API.MathTools; using Vintagestory.GameContent; using WeatherWerks; using WeatherWerks.Air;
+
+/// <summary>What the player's side can be asked.</summary>
+public sealed partial class Robot
+{
+    static readonly Dictionary<Type, object> skies = new();
+    static void Saw(object r) { lock (skies) skies[r.GetType()] = r; }
+    void Tell(bool? ok, string s) => capi.Logger.Notification("[wt] " + (ok == null ? "" : ok.Value ? "PASS " : "FAIL ") + s);
+
+    void ClientMore(ICoreClientAPI api)
+    {
+        var words = api.ChatCommands.Parsers; void Command(string name, Action<string> does) => api.ChatCommands.Create(name).WithArgs(words.OptionalAll("what")).HandleWith(a => { try { does((string)a[0] ?? ""); } catch (Exception e) { Tell(false, name + " broke off: " + e); } return TextCommandResult.Success(); });
+        var h = new Harmony("weatherrobot-client"); foreach (var m in typeof(SkyView).GetMethods().Where(m => m.Name == "Drift")) h.Patch(m, prefix: new HarmonyMethod(typeof(Robot).GetMethod(nameof(Saw), BindingFlags.Static | BindingFlags.NonPublic)) { }); api.Event.LeaveWorld += () => { h.UnpatchAll("weatherrobot-client"); skies.Clear(); };
+        Command("wtpage", code => { api.LinkProtocols["handbook"].Invoke(new LinkTextComponent("handbook://" + code)); Tell(null, "PAGE " + code); });
+        Command("wtclose", _ => { foreach (var g in api.Gui.OpenedGuis.ToArray()) if (g.DialogType == EnumDialogType.Dialog) g.TryClose(); });
+        // How far the clouds go in ten seconds, against the wind that blows up there.
+        Command("wtdrift", _ =>
+        {
+            (double x, double z) Where(object r) { var t = r.GetType(); object s = AccessTools.Field(t, "mainThreadState").GetValue(r); double F(object o, string n) => Convert.ToDouble(AccessTools.Field(o.GetType(), n).GetValue(o)); double size = Weather.Client.Game.CloudTileSize; return (F(s, "WindTileOffsetX") * size + F(r, "windOffsetX"), F(s, "WindTileOffsetZ") * size + F(r, "windOffsetZ")); }
+            var was = skies.ToDictionary(k => k.Key, k => Where(k.Value)); api.Event.RegisterCallback(_ =>
+            {
+                var p = api.World.Player.Entity.Pos; var w = Weather.Client; w.Sky.Wind(w.Mass(p.X, p.Z, w.Now), w.Now, SkyView.Now.Level, 0, out double e, out double s);
+                foreach (var (t, r) in skies.ToArray()) { var (x, z) = Where(r); double dx = (x - was[t].x) / 10, dz = (z - was[t].z) / 10, v = Math.Sqrt(dx * dx + dz * dz), wind = Math.Sqrt(e * e + s * s), cos = (dx * e + dz * s) / v / wind; Tell(v > .05 && cos > .95, $"DRIFT {t.Name}: {N(dx, "0.00")} east {N(dz, "0.00")} south, blocks a second, {N(Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI, "0")} degrees from the wind up there of {N(e)} east {N(s)} south m/s"); }
+                Tell(null, "DONE drift");
+            }, 10000);
+        });
+        // What the instruments nearby say to somebody who looks at them.
+        Command("wtread", _ =>
+        {
+            var at = api.World.Player.Entity.Pos.AsBlockPos; int n = 0; api.World.BlockAccessor.WalkBlocks(at.AddCopy(-8, -4, -8), at.AddCopy(8, 6, 8), (b, x, y, z) => { if (b is not BlockInstrument) return; n++; var p = new BlockPos(x, y, z, 0); Tell(null, $"READS {b.Code.Path}: {b.GetPlacedBlockName(api.World, p)}: {b.GetPlacedBlockInfo(api.World, p, api.World.Player).Trim().Replace("\n", " | ").Replace("\r", "")}"); });
+            Tell(n == 5, $"{n} instruments can be read");
+        });
+        // The same strength from four sides moves plants and water by the same numbers, and plants lean to where the wind goes.
+        Command("wtsway", _ => { var u = api.Render.ShaderUniforms; var v = GlobalConstants.CurrentSurfaceWindSpeedClient; Tell(null, $"SWAY strength {N(u.WindSpeed, "0.00")} water {N(u.WaterWaveIntensity, "0.00")}, wind {N(v.X, "0.00")} east {N(v.Z, "0.00")} south, plants lean {N(SkyView.Now.LeanX, "0.00")} east {N(SkyView.Now.LeanZ, "0.00")} south, fog {N(u.FlagFogDensity, "0.000")} light {N(u.DropShadowIntensity, "0.00")}"); });
+        Command("wtwords", _ => { var bad = new[] { "game:tabname-weatherwerks", "worldattribute-weatherwerksClimate", "worldattribute-weatherwerksClimate-desc", "worldconfig-weatherwerksClimate-Enabled" }.Where(k => !Lang.HasTranslation(k)).ToArray(); Tell(null, "WORDS missing: " + string.Join(", ", bad)); });
+    }
+}

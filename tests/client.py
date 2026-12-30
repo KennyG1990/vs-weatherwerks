@@ -1,4 +1,4 @@
-"""Pictures and checks in the real client, in a throwaway world. Uses the headless editor of the vs-live repository beside this one. Take the `game` lock first. Usage: client.py trial ... Pictures go to run/test/client-*/shots."""
+"""Pictures and checks in the real client, in a throwaway world. Uses the headless editor of the vs-live repository beside this one. Take the `game` lock first. Usage: client.py trial tools book winds weathers snow ranges lands, or client.py ships with the other mods in MORE. Pictures go to run/test/client-*/shots."""
 import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; T = REPO / "run/test"; ROOT = REPO.parent / "vs-live"; sys.path.insert(0, str(REPO / "tools")); sys.dont_write_bytecode = True; import build
@@ -20,7 +20,7 @@ def do(c, until=None, secs=60):
         if any(until in l for l in new): [say(l[:400]) for l in new if not l.startswith("DONE")]; return new
         time.sleep(.15)
     if until: say("FAIL no answer to", c)
-def shot(name, yaw=0, pitch=0, wait=2.5): do(f".wtlook {yaw} {pitch}"); time.sleep(wait); cb1.save_shot_fast(shots / (name + ".png")); say("shot", name)
+def shot(name, yaw=0, pitch=0, wait=2.5): do(f".wtlook {yaw} {pitch}"); time.sleep(wait); cb1.save_shot_fast(shots / (name + ".png"))
 # Where the player stands: kilometres east and north of the middle of a low with its fronts.
 TRIAL = dict(veil=(-22, 420, 14, 620, 260), warmfront=(-22, 420, 14, 420, 60), warmair=(-22, 420, 14, 180, -330), coldfront=(-22, 420, 14, 20, -330), behind=(-22, 420, 14, -330, -200), high=(16, 700, 0, 0, 0))
 def trial():
@@ -32,17 +32,50 @@ def trial():
             if name in ("veil", "coldfront"): shot(f"{name}-{mode}-up", 20, 50, 1)
     do("/wt real", "DONE")
 def tools():
-    do("/wt stand", "DONE"); do("/time set 12:00"); do("/wt put -22 420 14 420 60", "DONE"); do("/wt show", "DONE"); time.sleep(3)
-    for yaw in (0, 180): shot(f"tools-{yaw}", yaw, 0, 2)
-    do("/wt put 16 700 0 0 0", "DONE"); time.sleep(8); shot("tools-high", 180, 0, 2); shot("tools-high-0", 0, 0, 2)
+    do("/wt stand", "DONE"); do("/time set 12:00"); do("/wt craft", "DONE"); do("/wt put -22 420 14 420 60", "DONE"); do("/wt show", "DONE"); time.sleep(4)
+    for yaw in (0, 180): shot(f"tools-low-{yaw}", yaw, 0, 2)
+    do(".wtread", "can be read", 10); do("/wt put 16 700 0 0 0", "DONE"); time.sleep(9); shot("tools-high-0", 0, 0, 1); shot("tools-high-180", 180, 0, 1); do(".wtread", "can be read", 10); do(".wtwords", "WORDS", 10)
+def book():
+    for page in ("air", "wind", "fronts", "clouds", "land", "climate", "instruments"): do(f".wtpage weatherwerks-{page}", "PAGE", 20); time.sleep(3 if page == "air" else 1); cb1.save_shot_fast(shots / f"book-{page}.png")
+    do(".wtpage block-weatherwerks:barometer-north", "PAGE", 20); time.sleep(1); cb1.save_shot_fast(shots / "book-barometer.png"); do(".wtclose"); time.sleep(1)
+def winds():
+    """A gale of one strength from four sides: clouds, plants and water."""
+    do("/wt calm"); do("/wt stand", "DONE"); do("/time set 12:00")
+    for name, east, north in (("west", 0, -420), ("east", 0, 420), ("south", 420, 0), ("north", -420, 0)):
+        do(f"/wt put -34 420 0 {east} {north}", "DONE"); time.sleep(6); do(".wtsway", "SWAY", 10); shot(f"gale-from-{name}", 0, -14, 1); do(".wtdrift", "DONE drift", 20)
+def weathers():
+    """Fog on a clear autumn morning, a thunderstorm on a July afternoon, snow in January."""
+    do("/wt stand", "DONE"); do("/wt date 9.6 5.4", "DONE"); do("/wt put 14 700 0 0 0", "DONE"); time.sleep(9); do("/wt say", "DONE"); do(".wtsway", "SWAY", 10); shot("fog", 30, 0, 1); do("/time set 14:00"); time.sleep(9); do("/wt say", "DONE"); shot("fog-gone", 30, 0, 1)
+    do("/wt date 6.5 15", "DONE"); do("/wt put -26 420 16 20 -330", "DONE"); do("/wt strikes from"); time.sleep(4); shot("thunder", 20, 8, 1)
+    for i in range(14): time.sleep(1.2); cb1.save_shot_fast(shots / f"thunder-{i:02}.png")
+    time.sleep(30); do("/wt strikes", "STRIKES")
+def snow():
+    do("/wt goto 58 0", "DONE", 150); do("/wt date 0.6 11", "DONE"); time.sleep(8)
+    for name, a in (("west", "0 -300"), ("east", "300 380")): do(f"/wt put -24 420 6 {a}", "DONE"); time.sleep(9); do(".wtsway", "SWAY", 10); [shot(f"snow-{name}-{y}", y, -6, 1) for y in (0, 90, 180, 270)]
+    do("/wt put -22 420 12 420 60", "DONE"); [(do("/wt hours 3", "DONE"), time.sleep(5)) for _ in range(4)]; do("/time set 12:00"); time.sleep(6); do("/wt say", "DONE"); shot("snow-lies", 30, -25, 1)
+def ranges():
+    do("/wt date 6.2 13", "DONE"); do("/wt range find", "DONE", 60)
+    for side in ("west", "east"): do(f"/wt range {side}", "DONE", 150); time.sleep(12); do("/wt say", "DONE"); shot(f"range-{side}-90", 90, 4, 1); shot(f"range-{side}-270", 270, 4, 1)
+    do("/wt coast", "DONE", 150); time.sleep(8)
+    for hour in ("15:00", "04:00"): do(f"/time set {hour}"); time.sleep(4); do("/wt say", "DONE"); shot(f"coast-{hour[:2]}", 90, -6, 1); shot(f"coast-{hour[:2]}-w", 270, -6, 1)
 def lands():
+    do("/wt date 6.2 11", "DONE"); do("/wt real", "DONE")
     for name, lat, east in (("desert", 27, 0), ("rainforest", 3, 0), ("north", 60, 0)):
-        do(f"/wt goto {lat} {east}", "DONE", 120); time.sleep(12); do("/time set 11:00"); shot(name, 30, -4, 3); shot(name + "-far", 210, -4, 2); do("/wt say", "DONE")
-PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "lands")}
-world = "weather-test-" + tag; ed = cb1.launch_editor(world, blank, env, play=True)
+        do(f"/wt goto {lat} {east}", "DONE", 150); time.sleep(14); do("/time set 11:00"); shot(name, 30, -4, 3); shot(name + "-far", 210, -4, 2); do("/wt say", "DONE")
+def ships():
+    """With Atlas Core, Horizons & Hulls and its practice harbour, given in MORE."""
+    do("/time set 12:00"); time.sleep(10)
+    for name, east, north in (("west", 0, -420), ("north", -420, 0), ("east", 0, 420)):
+        do(f"/wt put -34 420 0 {east} {north}", "DONE"); time.sleep(10); do(".wtsway", "SWAY", 10); [shot(f"ships-{name}-{y}", y, -8, 1) for y in (90, 150, 210)]
+def one(p):
+    say("----", p)
+    try: PARTS[p]()
+    except Exception as e: say("FAIL", p, "broke off:", repr(e)[:300])
+PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships")}
+world = ("atlas-ship-test-" if "ships" in sys.argv[1:] else "weather-test-") + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:
     h.ready(world); say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)
-    for p in sys.argv[1:] or ["trial"]: say("----", p); PARTS[p]()
+    for p in sys.argv[1:] or ["trial"]: one(p)
     say("failures", str(h.api("failures").get("last"))[:300])
 finally:
     try: cb1.stop_and_close_editor(ed.pid); say("closed", h.repo_processes("VsLive.Editor", "VsLive.Engine"))
