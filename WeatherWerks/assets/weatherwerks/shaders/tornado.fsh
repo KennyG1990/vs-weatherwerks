@@ -101,9 +101,9 @@ void main()
 {
 	ivec2 size = textureSize(depthTex, 0); float deep = texelFetch(depthTex, ivec2(gl_FragCoord.xy), 0).r, most = 1e6;
 	if (deep < 1.0) { vec4 w = back * vec4(gl_FragCoord.xy / vec2(size) * 2.0 - 1.0, deep * 2.0 - 1.0, 1.0); most = length(w.xyz / w.w); }
-	vec4 k = look(eye, normalize(at), most, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))); if (k.a < .004) discard;
+	vec4 k = look(eye, normalize(at), most, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))); float seen = (k.a - .02) / .98; if (seen <= 0.0) discard;          // what nobody would see leaves the shading of the land behind it alone
 	k.rgb = mix(k.rgb / k.a, haze.rgb, 1.0 - exp(-length(vec3(eye.x, 0.0, eye.z)) * haze.a));
-	outColor = k; outGlow = vec4(0.0, 0.0, 0.0, k.a);
+	k.a = seen; outColor = k; outGlow = vec4(0.0, 0.0, 0.0, k.a);
 #if SSAOLEVEL > 0
 	outGNormal = vec4(0.0); outGPosition = vec4(0.0);
 #endif

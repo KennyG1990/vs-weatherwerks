@@ -17,15 +17,16 @@ namespace WeatherWerks
         /// <summary>How many are in sight.</summary>
         public int Seen => count;
 
-        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.AfterOIT, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); api.Network.GetChannel(LandMap.Channel).SetMessageHandler<Stands>(s => { weather.Sky.Hold(s.Id, s.Held); if (s.Still) still.Add(s.Id); else still.Remove(s.Id); }); }
-        readonly HashSet<long> still = new(); double before;
+        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.AfterOIT, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); api.Network.GetChannel(LandMap.Channel).SetMessageHandler<Stands>(s => { weather.Sky.Hold(s.Id, s.Held); for (int i = 0; i < count; i++) if (list[i].Id == s.Id) list[i].Held = s.Held; if (s.Still) still[s.Id] = 0; else still.Remove(s.Id); }); }
+        /// <summary>Those that stand on a house, and how many seconds ago the server said so. It says it twice a second.</summary>
+        readonly Dictionary<long, float> still = new(); double before;
         public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.AfterOIT); api.Event.ReloadShader -= Load; hull?.Dispose(); lands?.Dispose(); prog?.Dispose(); roar?.Stop(); roar?.Dispose(); hull = null; lands = null; roar = null; works = false; }
 
         void Look(float _) { var p = api.World.Player?.Entity?.Pos; count = p == null || !Force.Here(p) ? 0 : weather.Sky.Twisters(p.X, p.Z, weather.Now, 1200, list); if (count == 0 && roar != null && loud < .01f) { roar.Stop(); roar.Dispose(); roar = null; } }
 
         void Feel(float dt)
         {
-            double now = weather.Now, passed = now - before; before = now; if (count == 0 && roar == null) { still.Clear(); return; } var me = api.World.Player.Entity; float want = 0; if (passed is > 0 and < .001) for (int i = 0; i < count; i++) if (still.Contains(list[i].Id)) weather.Sky.Hold(list[i].Id, list[i].Held + passed);
+            double now = weather.Now, passed = now - before; before = now; if (count == 0 && roar == null) { still.Clear(); return; } var me = api.World.Player.Entity; float want = 0; if (still.Count > 0) for (int i = 0; i < count; i++) { var w = list[i]; if (!still.TryGetValue(w.Id, out float quiet)) continue; if ((still[w.Id] = quiet + dt) > 1.5f) still.Remove(w.Id); else if (passed is > 0 and < .001) weather.Sky.Hold(w, Math.Min(Twister.Longest, w.Held + passed)); }
             Twister close = null; double closest = 260, cx = 0, cz = 0; for (int i = 0; i < count; i++)
             {
                 var w = list[i]; if (!w.Lives(now)) continue; double p = w.Power(now); w.Where(now, out double x, out double z); double far = Math.Sqrt((x - me.Pos.X) * (x - me.Pos.X) + (z - me.Pos.Z) * (z - me.Pos.Z)), carry = 240 + 14 * w.Core; if (far < closest) { closest = far; close = w; cx = x; cz = z; }
@@ -52,12 +53,12 @@ namespace WeatherWerks
 
         // ------------------------------------------------------------ the ground under it
 
-        const int Map = 160; readonly int[] land = new int[Map * Map]; LoadedTexture lands; int row; long mapped = -1; int highest, lowest; bool fresh;
+        const int Map = 160; readonly int[] land = new int[Map * Map]; LoadedTexture lands; int row, sent = -1; long mapped = -1; int highest, lowest; bool fresh;
 
         /// <summary>How high the ground and the roofs are around the one that is near: a few rows of the map each time. So it lies on a hill and on a house, and none of it is in a room.</summary>
         void Survey(Twister w, double x, double z)
         {
-            var a = api.World.BlockAccessor; if (mapped != w.Key) { mapped = w.Key; row = 0; fresh = false; } int ox = (int)Math.Floor(x) - Map / 2, oz = (int)Math.Floor(z) - Map / 2, looks = 700;
+            var a = api.World.BlockAccessor; if (mapped != w.Key) { mapped = w.Key; row = 0; fresh = false; } int ox = (int)Math.Floor(x) - Map / 2, oz = (int)Math.Floor(z) - Map / 2, looks = 700; bool whole = fresh;
             for (int rows = 0; rows < 4 && looks > 0; rows++)
             {
                 int wz = oz + row, tz = GameMath.Mod(wz, Map) * Map; for (int i = 0; i < Map; i++)
@@ -69,8 +70,9 @@ namespace WeatherWerks
                 }
                 if (++row < Map) continue; row = 0; fresh = true;
             }
-            int reach = (int)(2 * w.Core + 6), lo = int.MaxValue, hi = 0; if (fresh) for (int i = -reach; i <= reach; i += 3) for (int j = -reach; j <= reach; j += 3) { if (i * i + j * j > reach * reach) continue; int h = Height((int)x + i, (int)z + j); if (h < lo) lo = h; if (h > hi) hi = h; } if (fresh) { lowest = lo; highest = hi; }
-            if (row % 32 == 0) { lands ??= new LoadedTexture(api, 0, Map, Map); api.Render.LoadOrUpdateTextureFromRgba(land, false, 0, ref lands); }
+            // Its foot is as low as the land under it. But dust flies further, and has to know every roof that it may meet.
+            int foot = (int)(2 * w.Core + 6), reach = (int)Math.Min(77, 3.6 * w.Core + 9), lo = int.MaxValue, hi = 0; if (fresh) { for (int i = -reach; i <= reach; i += 3) for (int j = -reach; j <= reach; j += 3) { int off = i * i + j * j; if (off > reach * reach) continue; int h = Height((int)x + i, (int)z + j); if (h < lo && off <= foot * foot) lo = h; if (h > hi) hi = h; } lowest = lo; highest = hi; }
+            if (row / 32 != sent || fresh != whole) { sent = row / 32; lands ??= new LoadedTexture(api, 0, Map, Map); api.Render.LoadOrUpdateTextureFromRgba(land, false, 0, ref lands); }
         }
         readonly BlockPos at = new(0); readonly float[] cloud = new float[9];
         int Height(int x, int z) { int c = land[GameMath.Mod(z, Map) * Map + GameMath.Mod(x, Map)]; return (c >> 8 & 255) | (c & 255) << 8; }
@@ -95,7 +97,7 @@ namespace WeatherWerks
         /// <summary>How wide the cloud of it is at a height, in blocks. The shader does the same sum.</summary>
         static double Wide(Twister w, double core, double h, double rope)
         {
-            double one = Math.Min(w.Cone, 1), two = Math.Max(w.Cone - 1, 0), a = Mix(Mix(.30, .36, one), .80, two), b = Mix(Mix(.16, .55, one), .75, two), c = Mix(Mix(.75, 1.25, one), 1.10, two); return core * (a + b * h + c * h * h * h) * (1 - .55 * rope * (1 - h * h));
+            double one = Math.Min(w.Cone, 1), two = Math.Max(w.Cone - 1, 0), a = Mix(Mix(.30, .36, one), .80, two), b = Mix(Mix(.16, .55, one), .75, two), c = Mix(Mix(.75, 1.25, one), 1.10, two); return core * (a + b * h + c * h * h * h) * (1 - .4 * rope * (1 - h * h));
         }
 
         public void OnRenderFrame(float dt, EnumRenderStage stage)
@@ -106,15 +108,15 @@ namespace WeatherWerks
             catch (Exception e) { works = false; Restore(); api.Logger.Error("[weatherwerks] the tornado cannot be drawn here, so none is: " + e); }
         }
 
-        void Restore() { var r = api.Render; try { if (r.CurrentActiveShader == prog) prog.Stop(); } catch (Exception) { } r.GLDepthMask(true); r.GLEnableDepthTest(); }
+        void Restore() { var r = api.Render; try { if (r.CurrentActiveShader == prog) prog.Stop(); } catch (Exception) { } r.GlDisableCullFace(); r.GLDepthMask(true); r.GLEnableDepthTest(); }
 
         void Draw(Twister w, double now, float dt)
         {
-            if (hull == null) Hull(); var r = api.Render; var cam = api.World.Player.Entity.CameraPos; w.Where(now, out double x, out double z); bool mine = mapped == w.Key && fresh; double low = mine ? lowest : api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z) + 1; if (low < 2) low = weather.Sea;
+            if (hull == null) Hull(); var r = api.Render; var cam = api.World.Player.Entity.CameraPos; w.Where(now, out double x, out double z); bool mine = mapped == w.Key && fresh && lands != null; double low = mine ? lowest : api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z) + 1; if (low < 2) low = weather.Sea;
             // It goes up and down with the land, without a jerk.
             if (!foot.TryGetValue(w.Key, out double floor)) { if (foot.Count > 40) foot.Clear(); floor = low; } foot[w.Key] = floor += Math.Clamp(low - floor, -9 * dt, 9 * dt) + (low < floor - 12 ? low - floor : 0);
-            double tall = Math.Max(30, weather.Sea + SkyView.Now.Level + 10 - floor), rope = w.Rope(now), grown = .45 + .55 * Math.Max(w.Power(now), 1 - w.Tip(now)), core = Math.Max(1.5, w.Core * grown), lid = (core * 3.6 + 11) * 1.85, dust = (core * 2 + 4) * 1.8, over = (core * .8 + 2.5) * 3.2; w.Spine(1, now, tall, out double tx, out double tz);
-            double most = 0; for (int i = 0; i <= 8; i++) { double h = i / 8.0; w.Spine(h, now, tall, out double sx, out double sz); sx -= tx * h; sz -= tz * h; most = Math.Max(most, Math.Sqrt(sx * sx + sz * sz) + Math.Max(1.75 * Wide(w, core, h, rope), h > .68 ? lid : h * tall < over ? dust : 0) - Mix(dust, lid, h)); }
+            double tall = Math.Max(30, weather.Sea + SkyView.Now.Level + 10 - floor), rope = w.Rope(now), grown = .45 + .55 * Math.Max(w.Power(now), 1 - w.Tip(now)), core = Math.Max(1.5, w.Core * grown), lid = (core * 3.6 + 11) * 1.85, dust = (core * 2 + 4) * 1.8, over = (core * .8 + 2.5) * 3.2 + (mine ? Math.Max(0, highest + 1 - floor) : 0); w.Spine(1, now, tall, out double tx, out double tz);
+            double most = 0; for (int i = 0; i <= 32; i++) { double h = i / 32.0; w.Spine(h, now, tall, out double sx, out double sz); sx -= tx * h; sz -= tz * h; most = Math.Max(most, Math.Sqrt(sx * sx + sz * sz) + Math.Max(1.75 * Wide(w, core, h, rope), h > .68 ? lid : h * tall < over ? dust : 0) - Mix(dust, lid, h)); }
             var amb = api.Ambient; var u = r.ShaderUniforms; var sun = u.LightPosition3D; var light = amb.BlendedAmbientColor; var glow = api.World.Calendar.SunColor; float shine = u.DropShadowIntensity * .38f; var fog = amb.BlendedFogColor; bool ours = api.ObjectCache.TryGetValue("sunbreak.cloudlight", out object asked) && asked is System.Func<float[], bool> ask && ask(cloud); double days = w.Sway(now);
             prog.Use(); prog.UniformMatrix("projectionMatrix", r.CurrentProjectionMatrix); prog.UniformMatrix("viewMatrix", r.CameraMatrixOriginf); prog.UniformMatrix("back", back.Set(r.CurrentProjectionMatrix).Mul(r.CameraMatrixOriginf).Invert().Values);
             prog.Uniform("eye", (float)(cam.X - x), (float)(cam.Y - floor), (float)(cam.Z - z)); prog.Uniform("top", (float)tx, (float)tall, (float)tz); prog.Uniform("broad", (float)(dust + most), (float)(lid + most)); prog.Uniform("tall", (float)tall); prog.Uniform("core", (float)core); prog.Uniform("turn", (float)turn); prog.Uniform("sway", (float)days); prog.Uniform("side", (float)w.Side); prog.Uniform("seed", (float)(w.Key % 7));
@@ -124,7 +126,7 @@ namespace WeatherWerks
             prog.Uniform("lit", Lit(0, light.R, fog.R), Lit(1, light.G, fog.G), Lit(2, light.B, fog.B)); prog.Uniform("deck", Haze(0, fog.R) * .95f, Haze(1, fog.G) * .95f, Haze(2, fog.B) * .95f); prog.Uniform("sunlit", Sunny(0, glow.R), Sunny(1, glow.G), Sunny(2, glow.B)); prog.Uniform("haze", Haze(0, fog.R), Haze(1, fog.G), Haze(2, fog.B), amb.BlendedFogDensity * .35f);
             prog.BindTexture2D("depthTex", r.FrameBuffers[(int)EnumFrameBuffer.Primary].DepthTextureId, 0); if (lands != null) prog.BindTexture2D("land", lands.TextureId, 1);
             // The land in front of it is looked up in the shader. So the hull itself is drawn over everything and leaves no trace in the depth.
-            r.GLDisableDepthTest(); r.GLDepthMask(false); r.GlToggleBlend(true); r.RenderMesh(hull); r.GLDepthMask(true); r.GLEnableDepthTest(); prog.Stop();
+            r.GLDisableDepthTest(); r.GLDepthMask(false); r.GlToggleBlend(true); r.GlEnableCullFace(); r.RenderMesh(hull); r.GlDisableCullFace(); r.GLDepthMask(true); r.GLEnableDepthTest(); prog.Stop();
         }
     }
 }
