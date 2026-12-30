@@ -86,6 +86,22 @@ def life():
         for i in range(10): time.sleep(max(0, t + 1.5 + i * (secs - 3) / 9 - time.time())); cb1.save_shot_fast(shots / f"life-{name}-{i}.png")
     for name, far, core in (("cone", 90, 8), ("close", 40, 8), ("wedge", 120, 18), ("far", 250, 12)): do(f"/wt twister {far} 0 80 {core}", "DONE"); do(".wtlook 90 14"); time.sleep(3); cb1.save_shot_fast(shots / f"stand-{name}.png"); frames(name, 5)
     do("/wt twister 0 0 0 0", "DONE")
+def talk():
+    """Stays in the world and takes lines from run/test/talk.txt as they are added: shot NAME YAW PITCH, frames NAME, sleep SECONDS, end, or a command of the game, with what to wait for after a bar. Ends by itself after ten quiet minutes."""
+    f = T / "talk.txt"; f.write_text(""); done = 0; quiet = time.time(); say("READY to talk")
+    while time.time() - quiet < 600:
+        new = f.read_text("utf-8").splitlines()[done:]
+        if not new: time.sleep(.3); continue
+        for line in new:
+            done += 1; quiet = time.time(); w = line.split()
+            if not w: continue
+            if w[0] == "end": return
+            if w[0] == "shot": shot(w[1], *w[2:4], .8)
+            elif w[0] == "quick": cb1.save_shot_fast(shots / (w[1] + ".png"))
+            elif w[0] == "frames": frames(w[1], 5)
+            elif w[0] == "sleep": time.sleep(float(w[1]))
+            else: c, _, until = line.partition("|"); do(c.strip(), until.strip() or None)
+            say("OK", line)
 def house():
     """It stands on a house of stone. Inside there is none of it, through the door it can be seen."""
     do("/wt down", "DONE"); do("/wt house", "DONE"); do("/wt twister 3 0 80 8", "DONE"); time.sleep(4)
@@ -113,7 +129,7 @@ def one(p):
     say("----", p)
     try: PARTS[p]()
     except Exception as e: say("FAIL", p, "broke off:", repr(e)[:300]); slow()
-PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "life", "house", "twisters", "typhoon")}
+PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "talk", "life", "house", "twisters", "typhoon")}
 world = ("atlas-ship-test-" if "ships" in sys.argv[1:] else "weather-test-") + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:
     h.ready(world); say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)

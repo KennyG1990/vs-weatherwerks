@@ -20,12 +20,14 @@ namespace WeatherWerks
     /// <summary>Which pieces of the land map a player's computer would like to have.</summary>
     [ProtoContract] public sealed class LandWish { [ProtoMember(1)] public long[] Keys; }
     /// <summary>A piece of the land map: blocks above the sea and tenths of water for 32 by 32 squares of 128 blocks.</summary>
+    /// <summary>A tornado stands on a house, or goes on.</summary>
+    [ProtoContract] public sealed class Stands { [ProtoMember(1)] public long Id; [ProtoMember(2)] public double Held; [ProtoMember(3)] public bool Still; }
     [ProtoContract] public sealed class LandPiece { [ProtoMember(1)] public long Key; [ProtoMember(2)] public byte[] Top; [ProtoMember(3)] public byte[] Water; }
 
     /// <summary>The coarse map of the land that the weather looks at. The server works it out with the world's own map generator, also for land that nobody has seen, and players get the pieces around them.</summary>
     public abstract class LandMap : ILand, IDisposable
     {
-        public const int Square = 128, Side = 32, Piece = Square * Side; const string Channel = "weatherwerks-land";
+        public const int Square = 128, Side = 32, Piece = Square * Side; public const string Channel = "weatherwerks-land";
         protected sealed class Part { public short[] Top = new short[Side * Side]; public byte[] Water = new byte[Side * Side]; }
         protected readonly ConcurrentDictionary<long, Part> parts = new();
         protected static long Key(int px, int pz) => ((long)pz << 32) | (uint)px;
@@ -153,6 +155,6 @@ namespace WeatherWerks
             void Got(LandPiece p) { if (p.Top?.Length != Side * Side * 2 || p.Water?.Length != Side * Side) return; var part = new Part { Water = p.Water }; Buffer.BlockCopy(p.Top, 0, part.Top, 0, p.Top.Length); parts[p.Key] = part; wish.TryRemove(p.Key, out _); news(); }
         }
 
-        public static void Register(ICoreAPI api) => api.Network.RegisterChannel(Channel).RegisterMessageType<LandWish>().RegisterMessageType<LandPiece>();
+        public static void Register(ICoreAPI api) => api.Network.RegisterChannel(Channel).RegisterMessageType<LandWish>().RegisterMessageType<LandPiece>().RegisterMessageType<Stands>();
     }
 }

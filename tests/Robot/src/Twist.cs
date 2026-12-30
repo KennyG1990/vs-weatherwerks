@@ -5,7 +5,7 @@ public sealed partial class Robot
 {
     /// <summary>A tornado and no other, at a place, that goes so many blocks a second to the east. It stands for a day of the game. Nothing takes it away.</summary>
     static void OnlyTwist(double x, double z, double top, double core, double speed = 0, bool spout = false)
-    { foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyTwister = top <= 0 ? null : new Twister { X = x, Z = z, Mid = s.Now, Half = 1, Drift = speed * 2880, Top = top, Core = core, Side = Globe.Half(s.Sky.Globe.Degrees(z)), Spout = spout, Key = 1, Cone = spout ? .2 : Math.Clamp((core - 3) / 7, 0, 2) }; s.Forget(); } }
+    { foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyTwister = top <= 0 ? null : new Twister { X = x, Z = z, Mid = s.Now, Half = 1, Drift = speed * 2880, Top = top, Core = core, Side = Globe.Half(s.Sky.Globe.Degrees(z)), Spout = spout, Key = 1, Id = 1, Cone = spout ? .2 : Math.Clamp((core - 3) / 6, 0, 2) }; s.Forget(); } }
 
     /// <summary>A stone house with a door hole to the west around the player, who stands in its middle.</summary>
     void House(string[] _)
@@ -20,7 +20,7 @@ public sealed partial class Robot
     /// <summary>One through its whole life beside the player: born west south core seconds, then a number for its shape. With "up" the dust climbs first.</summary>
     void Born(string[] a)
     {
-        var v = D(a.Where(s => s != "up").ToArray()); var p = sapi.World.AllOnlinePlayers[0].Entity.Pos; var dice = new Random(v.Length > 4 ? (int)v[4] : 1); double half = v[3] / 2 / 2880, cone = Math.Clamp((v[2] - 3) / 7, 0, 2), l1 = dice.NextDouble(), l2 = dice.NextDouble(), b = dice.NextDouble(), n = dice.NextDouble();
+        var v = D(a.Where(s => s != "up").ToArray()); var p = sapi.World.AllOnlinePlayers[0].Entity.Pos; var dice = new Random(v.Length > 4 ? (int)v[4] : 1); double half = v[3] / 2 / 2880, cone = Math.Clamp((v[2] - 3) / 6, 0, 2), l1 = dice.NextDouble(), l2 = dice.NextDouble(), b = dice.NextDouble(), n = dice.NextDouble();
         foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { double now = Weather.Server.Now; s.Sky.OnlyTwister = new Twister { X = p.X - v[0], Z = p.Z - v[1], Mid = now + half, Half = half, Drift = 0, Top = 45 + 2.2 * v[2], Core = v[2], Side = 1, Key = 1 + dice.Next(7), Cone = cone, LeanX = .04 + .3 * l1, LeanZ = .3 * (l2 - .5), Bend = (.35 + 1.1 * b) * (1.3 - .5 * cone), Waves = .5 + .9 * n, Comes = .5, Goes = .5, Rises = a.Contains("up") }; s.Forget(); } Say($"BORN {N(v[2])} wide, {N(v[3])} seconds");
     }
 

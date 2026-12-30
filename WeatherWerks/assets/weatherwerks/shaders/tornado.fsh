@@ -45,7 +45,7 @@ float noise(vec3 x) {
 float rough(vec3 p) { return noise(p) * .55 + noise(p * 2.03 + 7.1) * .28 + noise(p * 4.1 + 3.7) * .17; }
 
 // Where the middle of the funnel is at a height, 0 to 1.
-vec2 middle(float h) { float e = 3.2 * h * (1.0 - h) + .25 * h, a = 6.2832 * bend.y * h; return lean * h * sqrt(h) + bend.x * e * vec2(sin(a - .45 * sway + seed), cos(a * .83 - .36 * sway + seed * 1.7)); }
+vec2 middle(float h) { float e = 3.2 * h * (1.0 - h) + .25 * h, a = 6.2832 * bend.y * h; return lean * h * sqrt(h) + bend.x * e * vec2(sin(a - .21 * sway + seed), cos(a * .83 - .17 * sway + seed * 1.7)); }
 float wide(float h) {
 	float c1 = min(cone, 1.0), c2 = max(cone - 1.0, 0.0); vec3 k = mix(mix(vec3(.30, .16, .75), vec3(.36, .55, 1.25), c1), vec3(.80, .75, 1.10), c2);
 	return core * (k.x + k.y * h + k.z * h * h * h) * (1.0 - .55 * rope * (1.0 - h * h));

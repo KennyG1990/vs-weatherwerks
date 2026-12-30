@@ -16,14 +16,15 @@ namespace WeatherWerks
         /// <summary>How many are in sight.</summary>
         public int Seen => count;
 
-        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.Opaque, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); }
+        public Funnel(ICoreClientAPI api, Weather weather) { this.api = api; this.weather = weather; slow = api.Event.RegisterGameTickListener(Look, 500); fast = api.Event.RegisterGameTickListener(Feel, 20); api.Event.RegisterRenderer(this, EnumRenderStage.Opaque, "weatherwerks-funnel"); api.Event.ReloadShader += Load; Load(); api.Network.GetChannel(LandMap.Channel).SetMessageHandler<Stands>(s => { weather.Sky.Hold(s.Id, s.Held); if (s.Still) still.Add(s.Id); else still.Remove(s.Id); }); }
+        readonly HashSet<long> still = new(); double before;
         public void Dispose() { api.Event.UnregisterGameTickListener(slow); api.Event.UnregisterGameTickListener(fast); api.Event.UnregisterRenderer(this, EnumRenderStage.Opaque); api.Event.ReloadShader -= Load; hull?.Dispose(); lands?.Dispose(); prog?.Dispose(); roar?.Stop(); roar?.Dispose(); hull = null; lands = null; roar = null; works = false; }
 
         void Look(float _) { var p = api.World.Player?.Entity?.Pos; count = p == null || !Force.Here(p) ? 0 : weather.Sky.Twisters(p.X, p.Z, weather.Now, 1200, list); if (count == 0 && roar != null && loud < .01f) { roar.Stop(); roar.Dispose(); roar = null; } }
 
         void Feel(float dt)
         {
-            if (count == 0 && roar == null) return; var me = api.World.Player.Entity; double now = weather.Now; float want = 0;
+            double now = weather.Now, passed = now - before; before = now; if (count == 0 && roar == null) { still.Clear(); return; } var me = api.World.Player.Entity; float want = 0; if (passed is > 0 and < .001) for (int i = 0; i < count; i++) if (still.Contains(list[i].Id)) weather.Sky.Hold(list[i].Id, list[i].Held + passed);
             Twister close = null; double closest = 260, cx = 0, cz = 0; for (int i = 0; i < count; i++)
             {
                 var w = list[i]; if (!w.Lives(now)) continue; double p = w.Power(now); w.Where(now, out double x, out double z); double far = Math.Sqrt((x - me.Pos.X) * (x - me.Pos.X) + (z - me.Pos.Z) * (z - me.Pos.Z)), carry = 240 + 14 * w.Core; if (far < closest) { closest = far; close = w; cx = x; cz = z; }
@@ -86,7 +87,7 @@ namespace WeatherWerks
         /// <summary>A round hull, seen from the inside. So there is always just one wall of it behind each dot, also for somebody who stands in it.</summary>
         void Hull()
         {
-            const int n = 20; var m = new MeshData(2 * n + 2, 12 * n, false, false, false, false); for (int y = 0; y < 2; y++) for (int i = 0; i < n; i++) m.AddVertexSkipTex((float)Math.Cos(2 * Math.PI * i / n), y, (float)Math.Sin(2 * Math.PI * i / n)); m.AddVertexSkipTex(0, 0, 0); m.AddVertexSkipTex(0, 1, 0);
+            const int n = 20; var m = new MeshData(2 * n + 2, 12 * n, false, false, true, false); for (int y = 0; y < 2; y++) for (int i = 0; i < n; i++) m.AddVertexSkipTex((float)Math.Cos(2 * Math.PI * i / n), y, (float)Math.Sin(2 * Math.PI * i / n)); m.AddVertexSkipTex(0, 0, 0); m.AddVertexSkipTex(0, 1, 0);
             for (int i = 0; i < n; i++) { int j = (i + 1) % n; m.AddIndices(i, j, n + j, i, n + j, n + i); m.AddIndices(j, i, 2 * n, n + i, n + j, 2 * n + 1); } hull = api.Render.UploadMesh(m);
         }
 
@@ -98,8 +99,13 @@ namespace WeatherWerks
 
         public void OnRenderFrame(float dt, EnumRenderStage stage)
         {
-            if (count == 0 || SkyView.Now == null || !works) return; double now = weather.Now; if (!api.IsGamePaused) turn = (turn + dt) % 3600; for (int i = 0; i < count; i++) if (list[i].Lives(now)) Draw(list[i], now, dt);
+            if (count == 0 || SkyView.Now == null || !works) return; double now = weather.Now; if (!api.IsGamePaused) turn = (turn + dt) % 3600; 
+            // A picture is never worth the game. If it cannot be drawn, it is left out from then on.
+            try { for (int i = 0; i < count; i++) if (list[i].Lives(now)) Draw(list[i], now, dt); }
+            catch (Exception e) { works = false; Restore(); api.Logger.Error("[weatherwerks] the tornado cannot be drawn here, so none is: " + e); }
         }
+
+        void Restore() { var r = api.Render; try { if (r.CurrentActiveShader == prog) prog.Stop(); } catch (Exception) { } r.GLDepthMask(true); r.GLEnableDepthTest(); }
 
         void Draw(Twister w, double now, float dt)
         {
