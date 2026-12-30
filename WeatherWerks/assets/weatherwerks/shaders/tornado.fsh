@@ -46,9 +46,10 @@ float rough(vec3 p) { return noise(p) * .55 + noise(p * 2.03 + 7.1) * .28 + nois
 
 // Where the middle of the funnel is at a height, 0 to 1.
 vec2 middle(float h) { float e = 3.2 * h * (1.0 - h) + .25 * h, a = 6.2832 * bend.y * h; return lean * h * sqrt(h) + bend.x * e * vec2(sin(a - .21 * sway + seed), cos(a * .83 - .17 * sway + seed * 1.7)); }
+float inner = 8.0;       // its core as it is now: at the end the widest thins out to a rope as well
 float wide(float h) {
-	float c1 = min(cone, 1.0), c2 = max(cone - 1.0, 0.0); vec3 k = mix(mix(vec3(.30, .16, .75), vec3(.36, .55, 1.25), c1), vec3(.80, .75, 1.10), c2);
-	return core * (k.x + k.y * h + k.z * h * h * h) * (1.0 - .55 * rope * (1.0 - h * h));
+	float now = cone * (1.0 - smoothstep(.0, .55, rope)), c1 = min(now, 1.0), c2 = max(now - 1.0, 0.0); vec3 k = mix(mix(vec3(.30, .16, .75), vec3(.36, .55, 1.25), c1), vec3(.80, .75, 1.10), c2);
+	return mix(inner, core, .6 * h * h * h) * (k.x + k.y * h + k.z * h * h * h) * (1.0 - .4 * rope * (1.0 - h * h));
 }
 vec3 turned(vec2 d, float y, float by) { float c = cos(side * by), s = sin(side * by); return vec3(c * d.x + s * d.y, y, c * d.y - s * d.x); }
 
@@ -64,8 +65,8 @@ vec2 thick(vec3 p, vec2 d, float h) {
 	if (far < r * 1.75) {
 		vec3 q = turned(d, p.y * .34 - turn * 2.6, turn * (1.2 + 2.0 * quick) + p.y * .55 / (r + 3.0)); float n = rough(q * (2.6 / (r * .6 + 2.6))), b = q.x / (far + .01), band = (b * b - .5) * .30;
 		float there = max(smoothstep(down - .04, down + .10, h + (n - .5) * .16), smoothstep(rise + .02, rise - .22, h + (n - .5) * .2) * .9);
-		if (rope > .35) there *= smoothstep(-.02, .10, abs(h - .34 + .05 * sin(seed * 5.0)) - (rope - .35) * .42 + (n - .5) * .12);
-		body = smoothstep(1.16, .58, far / r + (n - .5) * 1.1 + band) * there; earth = clamp(max(smoothstep(.10 + .12 * dustUp, .0, h) * .8, (1.0 - smoothstep(down - .05, down + .1, h)) * .9), 0.0, 1.0);
+		if (rope > .5) there *= smoothstep(-.02, .10, abs(h - .34 + .05 * sin(seed * 5.0)) - (rope - .5) * .7 + (n - .5) * .12);
+		body = smoothstep(1.16, .58, far / r + (n - .5) * 1.1 + band) * there; earth = clamp(max(smoothstep(.10 + .12 * dustUp, .0, h) * .8, (1.0 - smoothstep(down - .05, down + .1, h)) * smoothstep(rise + .1, rise - .04, h) * .9), 0.0, 1.0);
 	}
 	// The wall cloud: a low, wide, ragged lid that turns with it.
 	float up = smoothstep(.72, .95, h) * (1.0 - .55 * smoothstep(.93, 1.0, h)) * lidUp;
@@ -78,14 +79,15 @@ vec2 thick(vec3 p, vec2 d, float h) {
 
 // Along one line of sight, from a place seen from its foot. rgb light on the way, a how much is hidden.
 vec4 look(vec3 from, vec3 way, float most, float shake) {
-	vec3 sum = vec3(0); float clear = 1.0, t = 0.0, lidR = (core * 3.6 + 11.0) * 1.7, dustR = (core * 2.0 + 4.0) * 1.8, dustH = (core * .8 + 2.5) * 3.2, most2 = most;
+	inner = mix(core, min(core, 3.2), smoothstep(.0, .55, rope)); vec3 sum = vec3(0); float clear = 1.0, t = 0.0, lidR = (core * 3.6 + 11.0) * 1.7, dustR = (core * 2.0 + 4.0) * 1.8, dustH = (core * .8 + 2.5) * 3.2, most2 = most;
 	if (way.y > .0001) { most2 = min(most2, (tall - from.y) / way.y); if (from.y < 0.0) t = -from.y / way.y; } else if (way.y < -.0001) { most2 = min(most2, -from.y / way.y); if (from.y > tall) t = (tall - from.y) / way.y; }
 	for (int i = 0; i < 52; i++) {
 		if (t >= most2 || clear < .02) break; vec3 p = from + way * t; float h = clamp(p.y / tall, 0.0, 1.0); vec2 d = p.xz - middle(h); float far = length(d), w = wide(h), R = max(w * 1.75, h > .70 ? lidR : p.y < dustH + place.w ? dustR : 0.0);
-		if (far > R) { if (far > 3.0 * lidR && dot(d, way.xz) > 0.0) break; t += max((far - R) * .7, core * .12 + .3); continue; }
-		float pace = max(core * .10 + .25, (far > w * 1.8 ? .16 * core + .8 : w * .17)) * (sum == vec3(0) ? .4 + .6 * shake : 1.0); vec2 k = thick(p, d, h);
+		if (far > R) { if (far > 3.0 * lidR && dot(d, way.xz) > 0.0) break; float jump = max((far - R) * .7, inner * .12 + .3), edge = way.y > .0001 ? (.70 * tall - p.y) / way.y : way.y < -.0001 ? (dustH + place.w - p.y) / way.y : -1.0;
+			t += edge > .0 ? min(jump, edge + .3 + shake * .5) : jump; continue; }          // never past the edge of the lid or of the dust in one go
+		float pace = max(inner * .10 + .25, (far > w * 1.8 ? .16 * core + .8 : w * .17)) * (sum == vec3(0) ? .4 + .6 * shake : 1.0); vec2 k = thick(p, d, h);
 		if (k.x > .01) {
-			float hide = 1.0 - exp(-k.x * pace * mix(4.4, 2.6, k.y) / (core * .7 + 1.5)), deep = smoothstep(0.0, 1.0, k.x); vec3 n = normalize(vec3(d.x, far * .35, d.y) + .001); float sun = .5 + .5 * dot(n, sunDir);
+			float hide = 1.0 - exp(-k.x * pace * mix(4.4, 2.6, k.y) / (mix(inner, core, max(smoothstep(.65, .8, h), k.y)) * .7 + 1.5)), deep = smoothstep(0.0, 1.0, k.x); vec3 n = normalize(vec3(d.x, far * .35, d.y) + .001); float sun = .5 + .5 * dot(n, sunDir);
 			vec3 tint = mix(mix(vec3(.50, .52, .55), vec3(.80, .84, .88), wet), mix(vec3(.47, .39, .30), vec3(.92, .95, .97), wet), k.y);
 			sum += clear * hide * tint * shade * (lit * mix(1.0, .5, deep) * (.72 + .28 * h) + sunlit * sun * sun * mix(.9, .45, deep)); clear *= 1.0 - hide;
 		}
