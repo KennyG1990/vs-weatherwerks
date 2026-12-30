@@ -30,10 +30,10 @@ namespace WeatherWerks.Air
     {
         public Cover Clouds(in Mass m, double x, double z, double t, double climateRain, in Ground g)
         {
-            double ready = Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), large = Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain), tower = (1 - m.Eye) * Showers(ready, x, z, t, out double thunder); thunder *= 1 - m.Eye;
+            double ready = Ready(m, t, climateRain, g.Water) * (1 + .25 * g.Climb), large = Large(m) + Slopes(m, g) - Bar(m.Degrees.V, climateRain), tower = (1 - m.Eye) * Showers(ready, x, z, t, out double thunder, out double anvil); thunder *= 1 - m.Eye;
             var c = new Cover { Wet = large + tower, Thunder = thunder, Tower = Clamp01(tower), Veil = Clamp01(m.Veil) }; c.Rain = Falls(c.Wet);
             if (thunder > .5) { double warm = Globe.Usual(t, m.Degrees.V) + m.Warmth.V; c.Hail = Step(thunder, .52, .85) * Step(warm, 7, 12) * (1 - Step(warm, 23, 30)); }
-            c.Deck = Math.Max(Step(large, -.2 + .12 * climateRain, -.02), .85 * Clamp01(m.Sheet));
+            c.Deck = Math.Max(Math.Max(Step(large, -.2 + .12 * climateRain, -.02), .85 * Clamp01(m.Sheet)), .95 * Step(anvil, .25, .6) * (1 - m.Eye));
             double day = Step(Globe.Warmth(Globe.Hour(t)), .2, .8), damp = Step(climateRain, .08, .7); c.Heaps = Clamp01((.12 + .55 * Clamp01(ready) + .35 * Math.Min(1, m.Polar)) * (.35 + .65 * Math.Max(day, g.Water)) * (.25 + .75 * damp) * (1 - .8 * m.Sinking));
             return c;
         }

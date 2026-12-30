@@ -56,7 +56,9 @@ namespace WeatherWerks.Air
         public double Winds(double t, double tall) => .1 * tall * Bend * (1 + 1.2 * Rope(t));
 
         /// <summary>Its own number, and how many days it has stood still so far, because it stood on a house. The server decides that and tells the players.</summary>
-        public long Id; public double Held;
+        public long Id; public double Held; internal (long, long, long) Place;
+        /// <summary>No longer than so many days: 80 seconds.</summary>
+        public const double Longest = 80 / 2880.0;
         /// <summary>It does not go quite straight.</summary>
         public void Where(double t, out double x, out double z) { double a = (t - Mid) * 260; x = X + Drift * (t - Mid - Held) + 5 * Math.Sin(a + Key % 7); z = Z + 7 * Math.Sin(a * .6 + Key % 5); }
 
@@ -91,11 +93,11 @@ namespace WeatherWerks.Air
         {
             int n = 0; if (OnlyTwister != null) { if (OnlyTwister.Lives(t)) { OnlyTwister.Where(t, out double ax, out double az); if (Math.Abs(ax - x) < reach && Math.Abs(az - z) < reach) into[n++] = OnlyTwister; } return n; }
             if (Only != null) return 0; // A cloud stands at most this far from the middle of its square, and the tornado at the edge of the cloud.
-            double at = t + Shift, wide = reach + .35 * Pitch + 112; long last = (long)Math.Floor((z + wide) / Pitch - .5);
+            double at = t + Shift, wide = reach + .35 * Pitch + 112; long last = (long)Math.Floor((z + wide) / Pitch - .5); bool stood = !held.IsEmpty;
             for (long row = (long)Math.Ceiling((z - wide) / Pitch - .5); row <= last; row++)
             {
-                double travel = RowTravel(row), drift = travel * at; long end = (long)Math.Floor((x - drift + wide) / Pitch - .5);
-                for (long slot = (long)Math.Ceiling((x - drift - wide) / Pitch - .5); slot <= end; slot++)
+                double travel = RowTravel(row), drift = travel * at, far = stood ? wide + Math.Abs(travel) * Twister.Longest : wide; long end = (long)Math.Floor((x - drift + far) / Pitch - .5);          // one that has stood still hangs behind its cloud
+                for (long slot = (long)Math.Ceiling((x - drift - far) / Pitch - .5); slot <= end; slot++)
                 {
                     ulong h = Dice(Globe.Seed, row, slot, 5, 5); double start = Next(ref h); long life = (long)Math.Floor(at / CellLife + start); double age = at / CellLife + start - life; if (Math.Abs(age - MidAge) > HalfAge) continue;
                     h = Dice(Globe.Seed, row, slot, life, 9); double luck = Next(ref h); if (luck > Chance || n == into.Length) continue;
@@ -107,7 +109,9 @@ namespace WeatherWerks.Air
         }
         readonly ConcurrentDictionary<long, double> held = new();
         /// <summary>This one has stood still for so many days.</summary>
-        public void Hold(long id, double days) { if (held.Count > 200) held.Clear(); held[id] = days; if (OnlyTwister is { } o && o.Id == id) o.Held = days; foreach (var w in twisters.Values) if (w != null && w.Id == id) w.Held = days; }
+        public void Hold(long id, double days) { if (held.Count > 2000) held.Clear(); held[id] = days; if (OnlyTwister is { } o && o.Id == id) o.Held = days; foreach (var (_, w) in twisters) if (w != null && w.Id == id) w.Held = days; }
+        /// <summary>The same for one that is at hand. When the land has changed there may be a second one of the same, and both must know.</summary>
+        public void Hold(Twister w, double days) { if (held.Count > 2000) held.Clear(); held[w.Id] = w.Held = days; if (twisters.TryGetValue(w.Place, out var o) && o != null && o.Id == w.Id) o.Held = days; }
         const double Chance = .4, MidAge = .47, HalfAge = .16;
 
         /// <summary>The tornado of one cloud, if the air there at that hour is right for it.</summary>
@@ -118,7 +122,7 @@ namespace WeatherWerks.Air
             double mx = cx, mz = cz; cx -= .4 * wide * Math.Sign(travel); cz -= .4 * wide * away; double t = mid - Shift; var m = At(cx, cz, t); var g = Under(m, cx, cz, t); double s = Turning(m, g, t, out bool spout); if (luck > s) return null; double rain = Showers(Ready(m, t, .6, g.Water), mx, mz, t, out double thunder); if (spout ? rain < .3 : thunder < .55) return null;
             // Most are small. A strong one is wide as well, and the widest are wedges.
             double strong = s * (.35 + .65 * size); h = Dice(Globe.Seed, row, slot, life, 13); double Any() => Next(ref h); double hard = Math.Min(1, strong / .7), core = spout ? 2.5 + 3 * size : 3 + (Twister.Widest - 3) * Math.Min(1, hard * hard * (.3 + .9 * Any())), cone = spout ? .6 * Any() : Math.Clamp((core - 3) / 6 + .8 * (Any() - .5), 0, 2);
-            long id = row * 73856093 ^ slot * 19349663 ^ life * 83492791; return new Twister { Id = id, Held = held.TryGetValue(id, out double stood) ? stood : 0, X = cx, Z = cz, Drift = travel, Mid = t, Half = HalfAge * CellLife, Top = spout ? 26 + 24 * strong : 42 + 48 * strong, Core = core, Side = half, Spout = spout, Key = Math.Abs(row * 31 + slot * 17 + life),
+            long id = row * 73856093 ^ slot * 19349663 ^ life * 83492791; return new Twister { Id = id, Place = (row, slot, life), Held = held.TryGetValue(id, out double stood) ? stood : 0, X = cx, Z = cz, Drift = travel, Mid = t, Half = HalfAge * CellLife, Top = spout ? 26 + 24 * strong : 42 + 48 * strong, Core = core, Side = half, Spout = spout, Key = Math.Abs(row * 31 + slot * 17 + life),
                 Cone = cone, LeanX = Math.Sign(travel) * (.04 + .3 * Any()), LeanZ = .3 * (Any() - .5), Bend = (.35 + 1.1 * Any()) * (1.3 - .5 * cone), Waves = .5 + .9 * Any(), Comes = .3 + .4 * Any(), Goes = .3 + .35 * Any(), Rises = Any() < .3 };
         }
     }

@@ -6,9 +6,9 @@ static partial class Program
     {
         const double year = 108; var globe = World(); var four = new ParallelOptions { MaxDegreeOfParallelism = Threads };
         // How many come in sight of a place in a year, and how many right over it. Each is counted once.
-        (double sight, double hit, double cold, double top, List<(Twister w, Sky sky)> all) Year(double lat, bool sea, int worlds = 24)
+        (double sight, double hit, double cold, double top, List<(Twister w, Sky sky)> all) Year(double lat, bool sea, int worlds = 24, double pole = 50000)
         {
-            var list = new List<(Twister, Sky)>(); int hit = 0, cold = 0; Parallel.For(0, worlds, four, k => { var sky = new Sky(World(700 + k)); if (sea) sky.Land = new Ocean(); double z = At(sky.Globe, lat); var into = new Twister[8]; var known = new Dictionary<Twister, double>();
+            var list = new List<(Twister, Sky)>(); int hit = 0, cold = 0; Parallel.For(0, worlds, four, k => { var sky = new Sky(World(700 + k, 108, pole)); if (sea) sky.Land = new Ocean(); double z = At(sky.Globe, lat); var into = new Twister[8]; var known = new Dictionary<Twister, double>();
                 for (double t = 500; t < 500 + year; t += .016) { int n = sky.Twisters(Mid, z, t, 400, into); for (int i = 0; i < n; i++) { into[i].Where(t, out double x, out double zz); double d = Math.Sqrt((x - Mid) * (x - Mid) + (zz - z) * (zz - z)); known[into[i]] = Math.Min(d, known.GetValueOrDefault(into[i], 1e9)); } }
                 lock (list) foreach (var (w, d) in known) if (d < 400) { list.Add((w, sky)); if (d < 40) hit++; if (globe.Summer(w.Mid, lat) < -.3) cold++; } });
             return (list.Count / (double)worlds, hit / (double)worlds, list.Count == 0 ? 0 : cold / (double)list.Count, list.Count == 0 ? 0 : list.Max(p => p.Item1.Top), list);
@@ -17,13 +17,17 @@ static partial class Program
         var south = Year(-42, false, 12); Check(south.sight is > .3 and < 2.4, $"{south.sight:0.0} a year at 42 degrees south");
         var pole = Year(68, false, 12); var line = Year(3, false, 12); Check(pole.sight < .15 && line.sight < .15, $"hardly any at 68 degrees ({pole.sight:0.00}) and at the equator ({line.sight:0.00})");
         var warm = Year(22, true, 12); Check(warm.sight is > .4 and < 4 && warm.all.All(p => p.w.Spout) && warm.top < 51, $"over a warm sea {warm.sight:0.0} waterspouts a year in sight, up to {warm.top:0} m/s");
-        if (plain.all.Count == 0) { Check(false, "there are tornadoes at all"); return; }
+        var spare0 = new Twister[8]; if (plain.all.Count == 0) { Check(false, "there are tornadoes at all"); return; }
         // Each belongs to a thundercloud, with a falling glass and never a high.
         int cloud = 0, high = 0, sun = 0; foreach (var (w, sky) in plain.all.Concat(south.all)) { double best = 0; for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { var m = sky.At(w.X + i * 60, w.Z + j * 60, w.Mid); best = Math.Max(best, sky.Clouds(m, w.X + i * 60, w.Z + j * 60, w.Mid, .6, default).Thunder); } if (best > .5) cloud++; var here = sky.At(w.X, w.Z, w.Mid); if (here.Sinking > .5) high++; if (globe.Hour(w.Mid) is > 11 and < 21) sun++; }
         int all = plain.all.Count + south.all.Count; Check(cloud >= .97 * all && high == 0, $"{cloud} of {all} hang from a thundercloud, {high} under a high"); Check(sun > .6 * all, $"{sun} of {all} between eleven and nine in the evening");
 
         // Who looks from elsewhere sees the same one.
         var (one, its) = plain.all.MaxBy(p => p.w.Top); int same = 0; var spare = new Twister[8]; for (int i = 0; i < 40; i++) { var other = new Sky(its.Globe); int n = other.Twisters(one.X + (i - 20) * 15, one.Z + (i % 7 - 3) * 60, one.Mid, 900, spare); if (spare.Take(n).Any(w => w.Key == one.Key && Math.Abs(w.X - one.X) < 1e-6 && w.Top == one.Top)) same++; } Check(same == 40, $"from {same} of 40 places the same tornado is seen");
+        // It hangs from a cloud that covers the sky for whoever stands near it.
+        double open = 1, usualDeck = 0; foreach (var (w, sky) in plain.all) { double thin = 1; for (int i = 0; i < 8; i++) { double x = w.X + 150 * Math.Cos(i * Math.PI / 4), z = w.Z + 150 * Math.Sin(i * Math.PI / 4); thin = Math.Min(thin, sky.Clouds(sky.At(x, z, w.Mid), x, z, w.Mid, .6, default).Deck); } open = Math.Min(open, thin); usualDeck += thin / plain.all.Count; } Check(open > .8, $"150 blocks from one the sky is covered by {open:P0} at least, usually by {usualDeck:P0}");
+        // Also after it has stood on a house as long as it may, whoever is near finds it. In a world that is twice as wide as well, where the weather goes faster.
+        int lost = 0, looked = 0; double behind = 0; foreach (var (w, sky) in plain.all.Concat(Year(42, false, 12, 100000).all)) foreach (double near in new[] { 40.0, -40, 100, -100 }) { double t = w.Mid + .3 * w.Half; sky.Hold(w.Id, WeatherWerks.Air.Twister.Longest); w.Held = WeatherWerks.Air.Twister.Longest; w.Where(t, out double x, out double z); behind = Math.Max(behind, Math.Abs(w.Drift * w.Held)); looked++; int n = sky.Twisters(x + near, z, t, 160, spare0); if (!spare0.Take(n).Any(q => q.Id == w.Id && Math.Abs(q.Held - w.Held) < 1e-9)) lost++; sky.Hold(w.Id, 0); w.Held = 0; } Check(lost == 0, $"one that has stood still hangs up to {behind:0} blocks behind, and is found {looked - lost} of {looked} times");
         // How it goes: a person who runs does 6 blocks a second, a day has 2880 of them.
         double life = 2 * one.Half * 2880, fast = 0, jump = 0, px = 0, pz = 0; for (double t = one.Mid - one.Half; t < one.Mid + one.Half; t += .2 / 2880) { one.Where(t, out double x, out double z); if (px != 0) { double d = Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz)); jump = Math.Max(jump, d); fast = Math.Max(fast, d * 5); } px = x; pz = z; }
         Check(life is > 90 and < 240 && fast < 5.5 && jump < 1.2, $"it stands for {life:0} seconds of play and goes at most {fast:0.0} blocks a second, slower than somebody who runs");
