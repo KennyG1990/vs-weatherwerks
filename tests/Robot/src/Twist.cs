@@ -7,6 +7,16 @@ public sealed partial class Robot
     static void OnlyTwist(double x, double z, double top, double core, double speed = 0, bool spout = false)
     { foreach (var s in new[] { Weather.Server, Weather.Client }) if (s != null) { s.Sky.OnlyTwister = top <= 0 ? null : new Twister { X = x, Z = z, Mid = s.Now, Half = 1, Drift = speed * 2880, Top = top, Core = core, Side = Globe.Half(s.Sky.Globe.Degrees(z)), Spout = spout, Key = 1, Cone = spout ? .2 : Math.Clamp((core - 3) / 7, 0, 2) }; s.Forget(); } }
 
+    /// <summary>A stone house with a door hole to the west around the player, who stands in its middle.</summary>
+    void House(string[] _)
+    {
+        var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)e.Pos.X, z = (int)e.Pos.Z, g = World.GetTerrainMapheightAt(new BlockPos(x, 0, z, 0)), stone = Block("game:cobblestone-granite"), planks = Block("game:planks-oak-ud");
+        for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) { bool edge = Math.Abs(i) == 4 || Math.Abs(j) == 4; World.SetBlock(planks, new BlockPos(x + i, g, z + j, 0)); for (int k = 1; k <= 4; k++) World.SetBlock(edge && !(i == -4 && Math.Abs(j) < 2 && k is 1 or 2 or 3 && i == -4 && Math.Abs(j) < 2) ? stone : 0, new BlockPos(x + i, g + k, z + j, 0)); World.SetBlock(planks, new BlockPos(x + i, g + 5, z + j, 0)); for (int k = 6; k < 26; k++) World.SetBlock(0, new BlockPos(x + i, g + k, z + j, 0)); }
+        World.SetBlock(Block("game:torch-basic-lit-up"), new BlockPos(x + 3, g + 1, z + 3, 0)); e.TeleportToDouble(x + .5, g + 1, z + .5); Say("in the house");
+    }
+    /// <summary>So many blocks to the east, above what stands there.</summary>
+    void Away(string[] a) { var e = sapi.World.AllOnlinePlayers[0].Entity; int x = (int)(e.Pos.X + D(a)[0]), z = (int)e.Pos.Z, y = World.GetRainMapHeightAt(x, z) + 3; World.SetBlock(Block("game:planks-oak-ud"), new BlockPos(x, y, z, 0)); e.TeleportToDouble(x + .5, y + 1, z + .5); Say("away"); }
+
     /// <summary>One through its whole life beside the player: born west south core seconds, then a number for its shape. With "up" the dust climbs first.</summary>
     void Born(string[] a)
     {

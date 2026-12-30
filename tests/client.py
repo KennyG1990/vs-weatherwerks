@@ -78,6 +78,19 @@ def lands():
     for name, lat, east in (("desert", 27, 0), ("rainforest", 3, 0), ("north", 60, 0)):
         do(f"/wt goto {lat} {east}", "DONE", 150); time.sleep(14); do("/time set 11:00"); shot(name, 30, -4, 3); shot(name + "-far", 210, -4, 2); do("/wt say", "DONE")
 def frames(name, secs=8): do(f".wtframes {name} {secs}", "FRAMES", secs + 25)
+def life():
+    """A rope, a cone whose dust climbs first, and a wedge, each from the first turning of the cloud to its end."""
+    clean(); do("/wt open 42", "DONE", 150); do("/wt date 5.5 15", "DONE"); time.sleep(20); do("/wt put -22 420 14 20 -330", "DONE"); time.sleep(8); do(".wtsight", "SIGHT", 10)
+    for name, west, core, secs, seed, up in (("rope", 75, 3, 40, 3, ""), ("cone", 85, 8, 40, 2, "up"), ("wedge", 140, 18, 44, 5, "")):
+        do(".wtlook 90 14"); do(f"/wt born {west} 0 {core} {secs} {seed} {up}", "DONE"); t = time.time()
+        for i in range(10): time.sleep(max(0, t + 1.5 + i * (secs - 3) / 9 - time.time())); cb1.save_shot_fast(shots / f"life-{name}-{i}.png")
+    for name, far, core in (("cone", 90, 8), ("close", 40, 8), ("wedge", 120, 18), ("far", 250, 12)): do(f"/wt twister {far} 0 80 {core}", "DONE"); do(".wtlook 90 14"); time.sleep(3); cb1.save_shot_fast(shots / f"stand-{name}.png"); frames(name, 5)
+    do("/wt twister 0 0 0 0", "DONE")
+def house():
+    """It stands on a house of stone. Inside there is none of it, through the door it can be seen."""
+    do("/wt down", "DONE"); do("/wt house", "DONE"); do("/wt twister 3 0 80 8", "DONE"); time.sleep(4)
+    for name, yaw, pitch in (("door", 90, 5), ("wall", 0, 5), ("roof", 90, 60), ("corner", 230, 10)): shot(f"house-{name}", yaw, pitch, 1)
+    do("/wt away 45", "DONE"); time.sleep(2); shot("house-outside", 90, 4, 1); shot("house-outside-up", 90, 30, 1); time.sleep(12); shot("house-later", 90, 4, 1); do("/wt twister 0 0 0 0", "DONE")
 # A player who looks at 90 degrees looks west, at 270 east. More than 0 is up. The tornado stands in the west.
 def twisters():
     """A tornado from far to over the player, what it does to a body and to things, a waterspout, hail, and a typhoon with its eye."""
@@ -100,7 +113,7 @@ def one(p):
     say("----", p)
     try: PARTS[p]()
     except Exception as e: say("FAIL", p, "broke off:", repr(e)[:300]); slow()
-PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "twisters", "typhoon")}
+PARTS = {k: v for k, v in globals().items() if callable(v) and k in ("trial", "tools", "book", "winds", "weathers", "snow", "ranges", "lands", "ships", "life", "house", "twisters", "typhoon")}
 world = ("atlas-ship-test-" if "ships" in sys.argv[1:] else "weather-test-") + tag; ed = cb1.launch_editor(world, blank, env, play=True)
 try:
     h.ready(world); say("in the world"); h.api("command", {"text": "/gamemode creative"}); h.api("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(3)
