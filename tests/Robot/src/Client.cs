@@ -72,7 +72,7 @@ public sealed partial class Robot
         // What other mods are told about the sky is what this one shows.
         Command("wtshared", _ =>
         {
-            var p = api.World.Player.Entity.Pos; var w = Weather.Client; var o = new float[13]; bool ok = api.ObjectCache.TryGetValue("weatherwerks.sky", out object f) && f is System.Func<double, double, float[], bool> ask && ask(p.X, p.Z, o); var c = w.Cover(p.X, p.Z, w.Now, api.World.BlockAccessor.GetClimateAt(p.AsBlockPos, EnumGetClimateMode.WorldGenValues).Rainfall);
+            var p = api.World.Player.Entity.Pos; var w = Weather.Client; var o = new float[14]; bool ok = api.ObjectCache.TryGetValue("weatherwerks.sky", out object f) && f is System.Func<double, double, float[], bool> ask && ask(p.X, p.Z, o); var c = w.Cover(p.X, p.Z, w.Now, api.World.BlockAccessor.GetClimateAt(p.AsBlockPos, EnumGetClimateMode.WorldGenValues).Rainfall);
             Tell(ok && Math.Abs(o[0] - c.Deck) < .06 && Math.Abs(o[4] - c.Rain) < .06 && o[6] >= 40 && o[12] >= o[6] && o[12] < o[6] + 410, $"SHARED sky: deck {N(o[0], "0.00")} veil {N(o[1], "0.00")} heaps {N(o[2], "0.00")} tower {N(o[3], "0.00")} rain {N(o[4], "0.00")} thunder {N(o[5], "0.00")}, clouds {N(o[6], "0")} to {N(o[12], "0")} above the sea, the fog of the cloud from {N(SkyView.Now.Level, "0")}, drift {N(o[7])} east {N(o[8])} south; here deck {N(c.Deck, "0.00")} rain {N(c.Rain, "0.00")}");
         });
         // How far one can see before nine tenths are haze. In the cloud and in fog it may be short, everywhere else not.

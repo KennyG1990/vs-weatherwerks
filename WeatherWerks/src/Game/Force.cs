@@ -103,8 +103,14 @@ namespace WeatherWerks
             static bool Prefix(Entity entity, Vec3d ___windForce)
             {
                 if (entity is not EntityPlayer || !Here(entity.Pos)) return true; var w = Weather.Of(entity.Api); if (w == null || Allowed(entity.Api) == 0) return true; ___windForce.Set(0, 0, 0); if (!entity.Alive) return false; var p = entity.Pos; w.Wind(p.X, p.Y + 1, p.Z, out double e, out double s);
-                double v = Math.Sqrt(e * e + s * s); if (v < .8) return false; v *= w.Shelter(p.X, p.Y, p.Z); if (v < .8) return false; double f = Math.Min(.045, (v - .8) / 40) / Math.Sqrt(e * e + s * s); ___windForce.X = e * f; ___windForce.Z = s * f; return false;
+                double v = Math.Sqrt(e * e + s * s); if (v < .8 || Aboard(entity)) return false; v *= w.Shelter(p.X, p.Y, p.Z); if (v < .8) return false; double f = Math.Min(.045, (v - .8) / 40) / Math.Sqrt(e * e + s * s); ___windForce.X = e * f; ___windForce.Z = s * f; return false;
             }
+        }
+        /// <summary>Who stands on something that is no part of the land goes with it, and a ship already drifts with this wind.</summary>
+        static bool Aboard(Entity e)
+        {
+            if (!e.OnGround) return false; var a = e.World.BlockAccessor; var at = new BlockPos(e.Pos.Dimension); for (int i = 0; i < 4; i++) for (int down = 0; down < 2; down++) { at.Set((int)Math.Floor(e.Pos.X + (i < 2 ? -.29 : .29)), (int)Math.Floor(e.Pos.Y - .05) - down, (int)Math.Floor(e.Pos.Z + ((i & 1) == 0 ? -.29 : .29))); if (a.GetBlock(at) is { Id: not 0 } b && b.GetCollisionBoxes(a, at) is { Length: > 0 }) return false; }
+            return true;
         }
         [HarmonyPatch(typeof(PModuleWind), nameof(PModuleWind.DoApply))] internal static class Often { static void Prefix(Entity entity, ref float ___accum) { if (___accum > .4f && entity is EntityPlayer && Weather.Of(entity.Api) != null) ___accum = 6; } }
 
@@ -129,7 +135,9 @@ namespace WeatherWerks
         internal static void Sails(BEBehaviorWindmillRotor mill, double along)
         {
             double gust = along * Sky.GameWind * Gusts; if (gust < 34 || mill.Api is not ICoreServerAPI api || mill.SailLength <= 0 || Allowed(api) < 2 || Weather.Server is not { } w) return;
-            var p = mill.Blockentity.Pos; if (p.dimension == 0) gust *= w.Shelter(p.X + .5, p.Y, p.Z + .5); if (gust < 34 || w.Force.Kept(p) || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
+            var p = mill.Blockentity.Pos; if (p.dimension == 0) gust *= w.Shelter(p.X + .5, p.Y, p.Z + .5);
+            // Aboard, a part of what blows along the axle is the ship's own way, and that has no gusts.
+            else gust = Math.Min(gust, (along + (Gusts - 1) * api.World.BlockAccessor.GetWindSpeedAt(p).Length()) * Sky.GameWind); if (gust < 34 || w.Force.Kept(p) || api.World.Rand.NextDouble() > .004 * (gust - 30)) return;
             var stack = (ItemStack)Stack.Invoke(mill, null); Length(mill)--; if (stack != null) api.World.SpawnItemEntity(stack.Clone(), mill.Blockentity.Pos); api.World.PlaySoundAt(new AssetLocation("game:sounds/effect/clothrip"), mill.Blockentity.Pos, 0, null, true, 32); mill.Blockentity.MarkDirty(true); mill.Network?.updateNetwork(0);
         }
         static readonly System.Reflection.MethodInfo Stack = AccessTools.PropertyGetter(typeof(BEBehaviorWindmillRotor), "SailStack"); static readonly AccessTools.FieldRef<BEBehaviorWindmillRotor, int> Length = AccessTools.FieldRefAccess<BEBehaviorWindmillRotor, int>("sailLength");

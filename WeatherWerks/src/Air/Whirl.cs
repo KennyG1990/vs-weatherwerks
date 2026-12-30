@@ -78,6 +78,8 @@ namespace WeatherWerks.Air
         public double Tropical, Polar;
         /// <summary>The wind around a typhoon in the open, metres a second to the east and south. Its pressure makes no other wind: so close to the middle the turning of the air itself holds against it.</summary>
         public double SpinX, SpinZ;
+        /// <summary>1 in the eye of a typhoon. There the air comes down and dries, however damp the land is.</summary>
+        public double Eye;
         /// <summary>Hectopascals that the long waves of the upper air add. Well above zero a high stays for weeks.</summary>
         public double Ridge;
     }
