@@ -13,7 +13,9 @@ namespace WeatherWerks.Air
     public sealed class Nearby
     {
         /// <summary>Numbers for each: x, y, z, reach in blocks, degrees in the middle, hardest wind, rain or snow, fog, kind, number of the creature.</summary>
-        public const int Numbers = 10; public const int Most = 64;
+        public const int Numbers = 10;
+        /// <summary>Room for so many. The server asks for all of the world at once, and there is no nearest one to keep.</summary>
+        public const int Most = 256;
         const int Side = 7, Slots = 256, Each = 9; const double Farthest = 128, Calm = .25;
         readonly double[] of; readonly short[] first = new short[Slots], next, whose; readonly int[] cellX, cellZ; int nodes;
         public int Count { get; }
