@@ -34,8 +34,8 @@ class Server:
             try: self.p.wait(60)
             except subprocess.TimeoutExpired: self.p.kill(); self.p.wait()
         self.out.close(); return self.p.returncode
-def report(name, s, ok, rc, seen=0):
-    text = s.read(); lines = [l.split("[wt] ", 1)[1] for l in text.splitlines() if "[wt] " in l]; errs = sorted({l[:260] for l in text.splitlines() if re.search(r"\[(Error|Fatal)\]|Exception|weatherwerks.*\bwarn", l)})
+def report(name, s, ok, rc, seen=0, but="(?!)"):
+    text = s.read(); lines = [l.split("[wt] ", 1)[1] for l in text.splitlines() if "[wt] " in l]; errs = sorted({l[:260] for l in text.splitlines() if re.search(r"\[(Error|Fatal)\]|Exception|weatherwerks.*\bwarn", l) and not re.search(but, l)})
     good = ok and rc == 0 and not errs and any(l.startswith("PASS") for l in lines) and not any(l.startswith("FAIL") for l in lines); print(f"== {name}: {'ok' if good else 'NOT OK'} (started {ok}, ended with {rc})", *lines, *["LOG " + e for e in errs[:12]], sep="\n", flush=True); return good
 def main(parts):
     mods = build.build(robot=True); good = True
@@ -55,6 +55,8 @@ def main(parts):
         s = Server("cost", mods); ok = s.start() and s.ask("cost"); rc = s.stop(); this = report("what it costs", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "year" in parts:
         s = Server("year", mods, config=dict(weatherwerksClimate=False)); ok = s.start() and s.ask("year") and s.ask("snow"); rc = s.stop(); this = report("a year for the farmer", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "beasts" in parts:          # the list that fails is meant to
+        s = Server("beasts", mods, config=dict(weatherwerksCreatures=True)); ok = s.start() and s.ask("beasts"); rc = s.stop(); this = report("weather that creatures make", s, ok, rc, but="list of creatures that make weather|made up by the check"); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "ships" in parts:          # Atlas Core and Horizons & Hulls as they are published, from run/test/with
         more = sorted((T / "with").glob("AtlasCore*.zip")) + sorted((T / "with").glob("HorizonsAndHulls*.zip")); assert len(more) == 2, "put the two published mods into run/test/with"
         s = Server("ships", [*mods, *more]); ok = s.start() and s.ask("ships") and s.ask("low"); rc = s.stop(); this = report("with Atlas Core and Horizons & Hulls", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None

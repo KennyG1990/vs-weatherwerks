@@ -24,13 +24,15 @@ namespace WeatherWerks
         internal SnowRecord Snow; readonly LandMap land; readonly Storms storms; public Storms Bolts => storms;
         /// <summary>What a storm does to things. On the server only.</summary>
         public readonly Force Force; public readonly Tornado Tornado;
+        /// <summary>Weather that creatures make around them.</summary>
+        public readonly Creatures Creatures;
         /// <summary>Milliseconds that the record of the snow has taken so far, on a thread of its own.</summary>
         public double Beside => Snow?.Beside ?? 0;
         /// <summary>The map of the land around has arrived, or there is none to wait for.</summary>
         public bool HasLand => land == null || land.Known > 0;
         /// <summary>Waits until the record of the snow is as far as it can get now.</summary>
         public void Settle() => Snow?.Settle();
-        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); }
+        public void Dispose() { Snow?.Dispose(); land?.Dispose(); storms?.Dispose(); Force?.Dispose(); Tornado?.Dispose(); Creatures?.Dispose(); }
 
         public Weather(ICoreAPI api, WeatherSystemBase game)
         {
@@ -38,7 +40,7 @@ namespace WeatherWerks
             // The game's map generator reads the same two settings in the same way.
             double pole = config.GetString("polarEquatorDistance", "50000").ToInt(50000); bool patchy = config.GetString("worldClimate", "realistic") != "realistic";
             Sky = new Sky(new Globe(api.World.Seed, pole, calendar.DaysPerYear, calendar.HoursPerDay, z => calendar.OnGetLatitude(z), patchy)); if (api is Vintagestory.API.Server.ICoreServerAPI server) { Snow = new SnowRecord(server, (WeatherSystemServer)game); storms = new Storms(server, this); Force = new Force(server, this); Tornado = new Tornado(server, this); }
-            Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News);
+            Sky.Land = land = api is Vintagestory.API.Server.ICoreServerAPI s ? LandMap.Server.For(s, News) : new LandMap.Client((Vintagestory.API.Client.ICoreClientAPI)api, News); Creatures = new Creatures(api);
         }
 
         // ------------------------------------------------------------ what was worked out already
@@ -78,12 +80,13 @@ namespace WeatherWerks
         /// <summary>The rain in the climate here, from the map of the world.</summary>
         double Climate(ref Cell c) { if (double.IsNaN(c.Climate)) { if (Api.World.BlockAccessor.GetClimateAt(new BlockPos((int)(c.X << 4) + 8, Sea, (int)(c.Z << 4) + 8, 0), EnumGetClimateMode.WorldGenValues) is not { } map) return .5; c.Climate = map.Rainfall; } return c.Climate; }
 
-        /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south.</summary>
+        /// <summary>The wind at a point as the game counts it: 1 is 15 metres a second. East and south. Without what passes by is without tornado and creatures, for what a storm breaks.</summary>
         public void Wind(double x, double y, double z, out double east, out double south, bool twister = true)
         {
             double days = Now, above = Math.Max(0, y - Sea); ref Cell c = ref At(x, z, days); if (c.Ground.InlandX != 0 || c.Ground.InlandZ != 0) { if (double.IsNaN(c.Shade)) c.Shade = Sky.Clouds(c.Mass, (c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, .5, c.Ground).Shade; } else c.Shade = 0;
             Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); double k = Sky.Gust(c.Mass, x, z, days, above) / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
             east *= k; south *= k; if (twister && Twist(ref c) is { } w) { double e = 0, s = 0, up = 0; w.AddTo(x, z, days, y - Sea, ref e, ref s, ref up); east += e / Sky.GameWind; south += s / Sky.GameWind; }
+            if (twister && Creatures != null && Creatures.At(x, y, z, 0, out var b)) { east += b.East / Sky.GameWind; south += b.South / Sky.GameWind; }
         }
         /// <summary>The tornado that can be felt from this square, if there is one.</summary>
         Twister Twist(ref Cell c) { if (!c.Asked) { c.Asked = true; var one = found.Value; c.Twist = Sky.Twisters((c.X << 4) + 8, (c.Z << 4) + 8, (c.T + .5) / 1440, 160, one) > 0 ? one[0] : null; } return c.Twist; }
@@ -102,7 +105,7 @@ namespace WeatherWerks
         public double Up(double x, double y, double z)
         {
             double days = Now, above = y - Math.Max(Sea, Api.World.BlockAccessor.GetRainMapHeightAt((int)x, (int)z)); if (above <= 0) return 0; ref Cell c = ref At(x, z, days); double w = Climate(ref c); var cover = Cover(x, z, days, w);
-            double up = Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above); if (Twist(ref c) is { } t) { double e = 0, s = 0; t.AddTo(x, z, days, above, ref e, ref s, ref up); } return up / Sky.GameWind;
+            double up = Sky.Up(c.Mass, cover, c.Ground, Sky.Gap(c.Mass, days, w, cover.Wet, cover.Shade, c.Ground), x, z, days, above); if (Twist(ref c) is { } t) { double e = 0, s = 0; t.AddTo(x, z, days, above, ref e, ref s, ref up); } if (Creatures != null && Creatures.At(x, y, z, 0, out var b)) up += b.Up; return up / Sky.GameWind;
         }
         // Every block near by, or a thin wall would fall between two looks. Further off it is woods and hills that count, and those are thick.
         static readonly int[] upwind = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 23, 26 };
