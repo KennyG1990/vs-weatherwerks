@@ -51,7 +51,7 @@ namespace WeatherWerks
         {
             var p = api.World.Player?.Entity?.Pos; if (p == null) return; double days = weather.Now, w = RainOf(p.X, p.Z), k = Math.Min(1, dt / 3);
             ref readonly var m = ref weather.Mass(p.X, p.Z, days); var c = weather.Cover(p.X, p.Z, days, w);
-            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; hail = c.Hail; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
+            deck += (c.Deck - deck) * k; tower += (c.Tower - tower) * k; rain += (c.Rain - rain) * k; hail = c.Hail; Ring += (Sky.Ring(c) - Ring) * k; gap = Sky.Gap(m, days, w, c.Wet, c.Shade, weather.Ground(p.X, p.Z, days));
             // One ceiling for the whole sky, so the cloud that matters most here decides. It comes down and goes up a little at a time, as it does outdoors.
             double land = Math.Max(0, weather.Ground(p.X, p.Z, days).Top), low = Sky.Ceiling(gap), veil = c.Veil * (1 - Clamp01(c.Deck * 2 + c.Tower * 3 + c.Heaps)), want = land + Mix(low + 26 * c.Deck * (1 - c.Rain), 185, veil * veil);
             if (double.IsNaN(level) || k >= 1) level = want; else level += Math.Clamp(want - level, -1.2 * dt, 1.2 * dt);
@@ -75,6 +75,8 @@ namespace WeatherWerks
         }
         /// <summary>For trials: how much of a blizzard there is.</summary>
         public double Blizzard => white;
+        /// <summary>How clear a ring stands around sun and moon.</summary>
+        public double Ring { get; private set; }
 
         float wait;
         /// <summary>A storm that has not come yet is heard and seen from far off: a rumble and a glow on the clouds, weaker the further away it is.</summary>

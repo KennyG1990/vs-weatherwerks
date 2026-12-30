@@ -20,7 +20,9 @@ WeatherWerks throws out the game's random weather and puts air in its place. Air
 - **Coasts that breathe.** A breeze from the sea in the afternoon, from the land at night.
 - **Deserts where deserts belong.** New land has its rain forests at the equator, its deserts at 27 degrees, and wet western coasts in the north. Not because of a dice. Because of the wind.
 - **Fog, dew point, thunderheads.** You hear a storm before it arrives, and lightning strikes where the storm stands.
-- **Five instruments to build.** Barometer, thermometer, hygrometer, wind vane, windsock. They do not predict anything. You do.
+- **Storms with a reason, and with teeth.** Typhoons grow over warm seas and have a calm eye. Tornadoes hang from the worst thunderclouds and throw about whatever is not under a roof. Hail, blizzards, a drought that outlasts your cistern. All of them announce themselves to those who look up.
+- **Shelter counts.** A storm takes crops, thatch, glass and the sails you forgot to furl. Behind a wall, a wood or a hill they stay. Cold wind takes your warmth by the same table your weather service uses.
+- **Seven instruments to build.** Barometer, barograph, thermometer, hygrometer, wind vane, windsock, rain gauge. They do not predict anything. You do.
 - **Your farm is safe.** Over a year the temperature, the frost and the rain are what your climate always had. They just come for a reason.
 - **Your server gets faster.** With land loaded in 20 places the weather costs under 0.01 ms a tick. The game's own takes 0.3.
 
@@ -49,19 +51,21 @@ On a server it goes into the server's `Mods` folder, and every player needs it t
 
 ### 4. Watch
 
-Look up. Which way do the clouds go? Turn your back to that wind: on the northern half of the world the low is on your left. Press **H** and look for **Weather** in the handbook. Seven short pages tell you how the air moves.
+Look up. Which way do the clouds go? Turn your back to that wind: on the northern half of the world the low is on your left. Press **H** and look for **Weather** in the handbook. Nine short pages tell you how the air moves, what a storm does and which signs you can trust.
 
 ### 5. Build a barometer
 
 | Instrument | You need | It shows |
 |---|---|---|
 | Barometer | 1 glass block, 1 metal plate, 2 boards | Pressure, and whether it rises or falls |
+| Barograph | 1 barometer, 1 parchment, 1 rusty gear | The pressure of the last three days, as a line on paper |
 | Thermometer | 1 glass block, 2 metal bits, 1 board | Temperature outside |
 | Hygrometer | 2 flax twine, 1 nails and strips, 2 boards | How damp the air is |
 | Wind vane | 1 metal plate, 2 sticks | Where the wind comes from |
 | Windsock | 2 cloth, 4 sticks | Where it goes, and how strong |
+| Rain gauge | 1 nails and strips, 1 glass block, 1 board | How much has fallen since you emptied it |
 
-Metal is copper, brass or any bronze. The first three hang on a wall. Vane and sock stand on the ground or on a post, under open sky.
+Metal is copper, brass or any bronze. Barometer, barograph, thermometer and hygrometer hang on a wall. Vane, sock and gauge stand on the ground or on a post, under open sky.
 
 ---
 
@@ -76,10 +80,29 @@ Metal is copper, brass or any bronze. The first three hang on a wall. Vane and s
 | The barometer jumps, the wind swings, it gets colder, the sky opens | The cold front has passed |
 | Clear, still, warm days and cold nights, the barometer high | A high. Fog in the morning if the air is damp |
 | Heaped clouds from late morning that grow and grow | Showers in the afternoon, maybe thunder |
+| A ring around the sun | Ice in a high veil. Rain within a day in six of ten cases |
+| Hail out of a black cloud, and something hanging from its rear edge | A tornado. It is slower than you. Go sideways, or below ground |
+| On a warm sea: the barometer falls all day, long bands of rain, more wind every hour | A typhoon. When it suddenly gets calm you are in the eye, and the other half is still to come |
 
 On the southern half of the world north and south change places, and the low is on your right.
 
 **How long does it take?** The world is smaller than the earth and its year is shorter, so sizes and times are scaled: one block stands for 200 metres on the weather map, and the weather runs about twice as fast as outdoors in a normal year of 108 days. The rules are not scaled. They are the ones outside your window.
+
+---
+
+## When it gets rough
+
+| Gusts of | It takes |
+|---|---|
+| 24 m/s | Crops in the open |
+| 34 m/s | Hay, thatch, cloth, the sails of a mill |
+| 48 m/s | Glass |
+
+What stands in the lee, under a roof, is reinforced or belongs to a trader stays. In the middle latitudes a storm that reaches your crops comes some eight times a year, mostly when none are standing. One for the thatch comes once or twice.
+
+**Too rough for you?** When you create or edit the world, set **What a storm tears down** to Nothing, Plants, Light things or Everything.
+
+**Typhoons need a sea.** A world with the usual settings has hardly any, so it has no typhoons. Give it oceans when you create it. Tornadoes need only a warm plain.
 
 ---
 

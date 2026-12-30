@@ -24,7 +24,7 @@ namespace WeatherWerks
         public static int Allowed(ICoreAPI api) => api.World.Config.GetString(Setting, "light") switch { "nothing" => 0, "plants" => 1, "everything" => 3, _ => 2 };
 
         // Looks for one player and for everybody, four times a second.
-        const int Each = 12, All = 24, Around = 48; const double Rises = 24;
+        const int Each = 12, All = 16, Around = 48; const double Rises = 24;
         /// <summary>What breaks things is the gust of a few seconds. Over open land it is this much more than the wind of ten minutes.</summary>
         public const double Gusts = 1.4;
         readonly ICoreServerAPI api; readonly Weather weather; readonly long listener; readonly Random dice = new(); readonly BlockPos at = new(0); readonly List<(EntityPos Pos, double Wind)> outside = new(); float[] holds; int wait, allowed;

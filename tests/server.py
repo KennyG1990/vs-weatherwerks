@@ -58,6 +58,8 @@ def main(parts):
     if "ships" in parts:          # Atlas Core and Horizons & Hulls as they are published, from run/test/with
         more = sorted((T / "with").glob("AtlasCore*.zip")) + sorted((T / "with").glob("HorizonsAndHulls*.zip")); assert len(more) == 2, "put the two published mods into run/test/with"
         s = Server("ships", [*mods, *more]); ok = s.start() and s.ask("ships") and s.ask("low"); rc = s.stop(); this = report("with Atlas Core and Horizons & Hulls", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
+    if "together" in parts:          # every mod of the family as published, from run/test/with
+        more = [z for z in sorted((T / "with").glob("*.zip")) if not re.search("sunbreak|harbour", z.name, re.I)]; s = Server("together", [*mods, *more], kind="standard"); ok = s.start(400) and s.ask("together", secs=300); rc = s.stop(); this = report("all our mods in one server", s, ok, rc); good &= this; shutil.rmtree(s.data, ignore_errors=True) if this else None
     if "without" in parts:
         s = Server("without", mods); ok = s.start() and s.ask("leave"); rc = s.stop(); this = report("a world with the mod", s, ok, rc); [(s.data / "Mods" / Path(m).name).unlink() for m in mods]
         ok = s.start(); time.sleep(8); rc = s.stop(); text = s.read(); bad = sorted({l[:240] for l in text.splitlines() if re.search(r"\[(Error|Fatal)\]|Exception", l) and "Failed loading blockentity WeatherWerksInstrument" not in l}); fine = ok and rc == 0 and not bad; print(f"== the same world without it: {'ok' if fine else 'NOT OK'}", ("PASS" if fine else "FAIL") + " it starts, runs and saves", *bad[:8], sep="\n"); good &= this and fine; shutil.rmtree(s.data, ignore_errors=True) if this and fine else None

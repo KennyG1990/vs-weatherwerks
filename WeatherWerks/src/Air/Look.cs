@@ -33,6 +33,9 @@ namespace WeatherWerks.Air
             return c;
         }
 
+        /// <summary>How clear a ring stands around the sun, 0 to 1. The ice in a high veil bends the light by 22 degrees. Lower cloud hides it.</summary>
+        public static double Ring(in Cover c) => Step(c.Veil, .15, .6) * (1 - Step(Math.Max(Math.Max(c.Deck, c.Tower), .8 * c.Heaps), .15, .6));
+
         /// <summary>Somebody ordered rain or dry weather, from -1 to 1. The sky goes along with it.</summary>
         public static void Ordered(ref Cover c, double v) { c.Rain = Clamp01(v); c.Deck = Step(v, -.35, .02); c.Tower = c.Thunder = c.Hail = 0; c.Veil *= 1 - c.Deck; c.Heaps *= 1 - c.Deck; c.Wet = v; }
 
