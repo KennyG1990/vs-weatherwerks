@@ -111,11 +111,21 @@ namespace WeatherWerks
         {
             if (count == 0 || SkyView.Now == null || !works) return; double now = weather.Now; if (!api.IsGamePaused) turn = (turn + dt) % 3600; 
             // A picture is never worth the game. If it cannot be drawn, it is left out from then on.
-            try { for (int i = 0; i < count; i++) if (list[i].Lives(now)) Draw(list[i], now, dt); }
-            catch (Exception e) { works = false; Restore(); api.Logger.Error("[weatherwerks] the tornado cannot be drawn here, so none is: " + e); }
+            // list is nearest-first; draw farthest-to-nearest so nearer funnels blend in front.
+            try { for (int i = count - 1; i >= 0; i--) if (list[i].Lives(now)) Draw(list[i], now, dt); }
+            catch (Exception e) { works = false; RestoreState(api.Render, prog); api.Logger.Error("[weatherwerks] the tornado cannot be drawn here, so none is: " + e); }
         }
 
-        void Restore() { var r = api.Render; try { if (r.CurrentActiveShader == prog) prog.Stop(); } catch (Exception) { } r.GlDisableCullFace(); r.GLDepthMask(true); r.GLEnableDepthTest(); }
+        /// <summary>Restores the graphics state expected after AfterOIT (back faces hidden, depth writes and depth test enabled).</summary>
+        public static void RestoreState(IRenderAPI r, IShaderProgram prog) { try { if (prog != null && r.CurrentActiveShader == prog) prog.Stop(); } catch (Exception) { } r.GlEnableCullFace(); r.GLDepthMask(true); r.GLEnableDepthTest(); }
+
+        /// <summary>Draws the funnel hull without writing depth and restores back-face culling and depth state afterwards.</summary>
+        public static void RenderHull(IRenderAPI r, MeshRef hull, IShaderProgram prog)
+        {
+            r.GLDisableDepthTest(); r.GLDepthMask(false); r.GlToggleBlend(true); r.GlEnableCullFace();
+            try { r.RenderMesh(hull); }
+            finally { r.GlEnableCullFace(); r.GLDepthMask(true); r.GLEnableDepthTest(); prog?.Stop(); }
+        }
 
         void Draw(Twister w, double now, float dt)
         {
@@ -133,7 +143,7 @@ namespace WeatherWerks
             prog.Uniform("lit", Lit(0, light.R, fog.R), Lit(1, light.G, fog.G), Lit(2, light.B, fog.B)); prog.Uniform("deck", Haze(0, fog.R) * .95f, Haze(1, fog.G) * .95f, Haze(2, fog.B) * .95f); prog.Uniform("sunlit", Sunny(0, glow.R), Sunny(1, glow.G), Sunny(2, glow.B)); prog.Uniform("haze", Haze(0, fog.R), Haze(1, fog.G), Haze(2, fog.B), amb.BlendedFogDensity * .35f);
             prog.BindTexture2D("depthTex", r.FrameBuffers[(int)EnumFrameBuffer.Primary].DepthTextureId, 0); if (lands != null) prog.BindTexture2D("land", lands.TextureId, 1);
             // The land in front of it is looked up in the shader. So the hull itself is drawn over everything and leaves no trace in the depth.
-            r.GLDisableDepthTest(); r.GLDepthMask(false); r.GlToggleBlend(true); r.GlEnableCullFace(); r.RenderMesh(hull); r.GlDisableCullFace(); r.GLDepthMask(true); r.GLEnableDepthTest(); prog.Stop();
+            RenderHull(r, hull, prog);
         }
     }
 }

@@ -59,6 +59,15 @@ public sealed partial class Robot
                 double tick = (Cpu.Now - c) / steps / 3; dear = Math.Max(dear, tick); Say($"{all.Count} pieces, {steps / 10} seconds, {N(tick, "0.0000")} ms a tick"); double left = all.Count(p => World.GetBlock(p).Id == id) / (double)all.Count; one.Where(t0 + steps * .1 / 2880, out double ex, out double ez); foreach (var p in all) World.SetBlock(0, p); return (gone, left, one.Held * 2880, ex - x);
             }
             var wood1 = Over(planks, 72, 8, 4); Check(wood1.left < .03 && wood1.held > 8 && wood1.end > 40, $"a house of planks holds a strong one for {N(wood1.held)} seconds, {wood1.left:P0} of it stand afterwards, gone after {N(wood1.gone)} seconds, then the tornado goes on");
+            // A house with a two-block wooden door (control block + upper BlockMultiblock): both halves go with the house.
+            {
+                var doorPos = new BlockPos(x - 4, y + 1, z, 0); var doorTop = doorPos.UpCopy();
+                int doorId = Block("game:door-solid-oak"), topId = Block("game:multiblock-monolithic-0-p1-0");
+                var withDoor = Over(planks, 72, 8, 4, () => { World.SetBlock(doorId, doorPos); World.SetBlock(topId, doorTop); });
+                bool doorGone = World.GetBlock(doorPos).Id == 0 && World.GetBlock(doorTop).Id == 0;
+                World.SetBlock(0, doorTop); World.SetBlock(0, doorPos);
+                Check(withDoor.left < .03 && doorGone, $"a house with a door goes with its door (left {withDoor.left:P0}, doorGone {doorGone})");
+            }
             foreach (string laid in new[] { "ns", "we" }) { var flat = Over(Block("game:planks-oak-" + laid), 72, 8, 4); Check(flat.left < .03 && flat.held > 8 && flat.end > 40, $"a house of planks laid {laid} as well: held for {N(flat.held)} seconds, {flat.left:P0} of it stand, gone after {N(flat.gone)} seconds"); }
             var rock1 = Over(stone, 62, 8, 4); Check(rock1.left == 1 && rock1.held == 0 && rock1.end > 40, $"a house of stone stays when a middling one goes over it: {rock1.left:P0} of it stand, it held the tornado for {N(rock1.held)} seconds"); var rock2 = Over(stone, 88, 14, 4); Check(rock2.left < .2, $"of the same house the strongest leaves {rock2.left:P0}");
             var big = Over(planks, 72, 8, 14); Check(big.held is > 40 and < 81, $"a hall of planks holds it for {N(big.held)} seconds, not for ever, and {big.left:P0} of it stand");

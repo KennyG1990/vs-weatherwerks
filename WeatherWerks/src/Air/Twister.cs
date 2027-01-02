@@ -90,11 +90,24 @@ namespace WeatherWerks.Air
             return Step(warm, 13, 22) * Step(ready, .75, 1.3) * Step(Math.Max(m.Squall, .7 * m.Tropical), .2, .65) * (1 - Clamp01(m.Sinking));
         }
 
-        /// <summary>Tornadoes that are down now within so many blocks. Writes them into the list and says how many.</summary>
+        /// <summary>Keeps up to <paramref name="into"/>.Length nearest tornadoes sorted by ascending squared distance.</summary>
+        public static int KeepNearest(Twister w, double d2, Twister[] into, Span<double> dist, int n)
+        {
+            if (into == null || into.Length == 0) return 0;
+            if (n == into.Length && d2 >= dist[n - 1]) return n;
+            int at = n < into.Length ? n++ : n - 1;
+            while (at > 0 && d2 < dist[at - 1]) { into[at] = into[at - 1]; dist[at] = dist[at - 1]; at--; }
+            into[at] = w; dist[at] = d2;
+            return n;
+        }
+
+        /// <summary>Tornadoes that are down now within so many blocks, nearest first. Writes them into the list and says how many.</summary>
         public int Twisters(double x, double z, double t, double reach, Twister[] into)
         {
+            if (into == null || into.Length == 0) return 0;
             int n = 0; if (OnlyTwister != null) { if (OnlyTwister.Lives(t)) { OnlyTwister.Where(t, out double ax, out double az); if (Math.Abs(ax - x) < reach && Math.Abs(az - z) < reach) into[n++] = OnlyTwister; } return n; }
             if (Only != null) return 0; // A cloud stands at most this far from the middle of its square, and the tornado at the edge of the cloud.
+            Span<double> dist = into.Length <= 32 ? stackalloc double[into.Length] : new double[into.Length];
             bool stood = !held.IsEmpty; double at = t + Shift, wide = reach + .35 * Pitch + 112 + (stood ? Twister.Aside : 0); long last = (long)Math.Floor((z + wide) / Pitch - .5);
             for (long row = (long)Math.Ceiling((z - wide) / Pitch - .5); row <= last; row++)
             {
@@ -102,9 +115,9 @@ namespace WeatherWerks.Air
                 for (long slot = (long)Math.Ceiling((x - drift - far) / Pitch - .5); slot <= end; slot++)
                 {
                     ulong h = Dice(Globe.Seed, row, slot, 5, 5); double start = Next(ref h); long life = (long)Math.Floor(at / CellLife + start); double age = at / CellLife + start - life; if (Math.Abs(age - MidAge) > HalfAge) continue;
-                    h = Dice(Globe.Seed, row, slot, life, 9); double luck = Next(ref h); if (luck > Chance || n == into.Length) continue;
+                    h = Dice(Globe.Seed, row, slot, life, 9); double luck = Next(ref h); if (luck > Chance) continue;
                     if (!twisters.TryGetValue((row, slot, life), out var w)) { int before = stormAge; w = Made(row, slot, life, start, travel, luck / Chance, Next(ref h)); if (twisters.Count > 3000) twisters.Clear(); if (before == stormAge) twisters[(row, slot, life)] = w; }
-                    if (w == null || !w.Lives(t)) continue; w.Where(t, out double wx, out double wz); if (Math.Abs(wx - x) < reach && Math.Abs(wz - z) < reach) into[n++] = w;
+                    if (w == null || !w.Lives(t)) continue; w.Where(t, out double wx, out double wz); double dx = wx - x, dz = wz - z; if (Math.Abs(dx) < reach && Math.Abs(dz) < reach) n = KeepNearest(w, dx * dx + dz * dz, into, dist, n);
                 }
             }
             return n;

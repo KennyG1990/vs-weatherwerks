@@ -48,6 +48,44 @@ static partial class Program
         // Hail: hours of it at a place. Never in winter or without thunder.
         (double spells, double winter, double wrong) Hail(double lat) { int n = 0, cold = 0, wrong = 0; object gate = new(); Parallel.For(0, 24, four, k => { var sky = new Sky(World(700 + k)); double z = At(sky.Globe, lat), last = -9; for (double t = 500; t < 500 + year; t += .02) { var m = sky.At(Mid, z, t); var c = sky.Clouds(m, Mid, z, t, .6, default); if (c.Hail < .3) continue; lock (gate) { if (t - last > .3) { n++; if (globe.Summer(t, lat) < -.5) cold++; } if (c.Thunder < .5 || c.Rain < .3) wrong++; } last = t; } }); return (n / 24.0, n == 0 ? 0 : cold / (double)n, wrong); }
         var h45 = Hail(45); var h3 = Hail(3); Check(h45.spells is > .7 and < 6 && h45.winter < .05 && h45.wrong == 0, $"hail falls {h45.spells:0.0} times a year on a place at 45 degrees, {100 * h45.winter:0} % of it in the depth of winter, always with thunder and rain"); Check(h3.spells < .35 * h45.spells, $"{h3.spells:0.0} times at the equator");
+        // Four tornadoes within 1200 blocks: the nearest three are kept even when the closest lies last in grid order.
+        {
+            var buf = new Twister[3]; Span<double> d = stackalloc double[3]; int kn = 0;
+            var ids = new[] { (1L, 900.0), (2L, 350.0), (3L, 720.0), (4L, 80.0), (5L, 1050.0) };
+            foreach (var (id, dist) in ids) kn = Sky.KeepNearest(new Twister { Id = id }, dist * dist, buf, d, kn);
+            Check(kn == 3 && buf[0].Id == 4 && buf[1].Id == 2 && buf[2].Id == 3, $"KeepNearest keeps the nearest three in order: [{string.Join(", ", buf.Select(w => w.Id))}]");
+            var sky4 = new Sky(World(12345)); double z4 = At(sky4.Globe, 42), t4 = 500;
+            var map = (System.Collections.Concurrent.ConcurrentDictionary<(long, long, long), Twister>)typeof(Sky).GetField("twisters", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(sky4);
+            var rowTravel = typeof(Sky).GetMethod("RowTravel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            const double pitch = 460, cellLife = .15;
+            double wide4 = 1200 + .35 * pitch + 112;
+            var keys = new List<(long, long, long)>();
+            for (; ; t4 += .05)
+            {
+                keys.Clear(); double at4 = t4 + sky4.Shift;
+                for (long row = (long)Math.Ceiling((z4 - wide4) / pitch - .5); row <= (long)Math.Floor((z4 + wide4) / pitch - .5) && keys.Count < 4; row++)
+                {
+                    double travel = (double)rowTravel.Invoke(sky4, new object[] { row }), drift = travel * at4;
+                    for (long slot = (long)Math.Ceiling((Mid - drift - wide4) / pitch - .5); slot <= (long)Math.Floor((Mid - drift + wide4) / pitch - .5) && keys.Count < 4; slot++)
+                    {
+                        ulong h = Sums.Dice(sky4.Globe.Seed, row, slot, 5, 5);
+                        double start = Sums.Next(ref h);
+                        long cLife = (long)Math.Floor(at4 / cellLife + start); double age = at4 / cellLife + start - cLife;
+                        if (Math.Abs(age - .47) > .16) continue;
+                        h = Sums.Dice(sky4.Globe.Seed, row, slot, cLife, 9);
+                        double luck = Sums.Next(ref h);
+                        if (luck <= .4) keys.Add((row, slot, cLife));
+                    }
+                }
+                if (keys.Count == 4) break;
+            }
+            // Place distances in descending order so the closest tornado is visited LAST by Sky.Twisters.
+            var offs = new[] { 1050.0, 720.0, 350.0, 80.0 };
+            for (int i = 0; i < keys.Count; i++)
+                map[keys[i]] = new Twister { Id = i + 1, Place = keys[i], X = Mid + offs[i], Z = z4, Mid = t4, Half = 1, Top = 60, Core = 8, Side = 1, Key = i + 1 };
+            var got3 = new Twister[3]; int n3 = sky4.Twisters(Mid, z4, t4, 1200, got3);
+            Check(keys.Count == 4 && n3 == 3 && got3[0].Id == 4 && got3[1].Id == 3 && got3[2].Id == 2, $"Sky.Twisters keeps the nearest 3 of 4 within 1200 blocks (got {n3}: [{string.Join(", ", got3.Take(n3).Select(w => w.Id))}])");
+        }
         // What it costs to ask.
         int seen = 0; double ns = 1e9; for (int k = 0; k < 8; k++) { const int asks = 30000; var clock = Stopwatch.StartNew(); for (int i = 0; i < asks; i++) seen += its.Twisters(Mid + i % 3000, At(globe, 42) + i % 700, one.Mid + i * 1e-5, 150, spare); ns = Math.Min(ns, clock.Elapsed.TotalMilliseconds * 1e6 / asks); } Check(ns < 700, $"to ask for tornadoes takes {ns:0} ns");
     }

@@ -112,9 +112,25 @@ namespace WeatherWerks
             for (int i = 0, looks = (int)(Looks * Math.Clamp(w.Core / 8, 1, 2)); i < looks; i++) { double r = 2.4 * w.Core * Math.Sqrt(dice.NextDouble()), turn = dice.NextDouble() * Math.PI * 2; if (Take(w, now, x, z, full, x + r * Math.Cos(turn), z + r * Math.Sin(turn), false)) return; }
         }
 
+        /// <summary>Resolves a multiblock placeholder (such as the upper half of a door or gate) to its control block, refusing if the placeholder itself is protected.</summary>
+        public static Block ResolveBlock(IBlockAccessor a, BlockPos at, Force force = null)
+        {
+            var b = a.GetBlock(at);
+            if (b is Vintagestory.GameContent.BlockMultiblock mb)
+            {
+                if (force != null && force.Kept(at)) return null;
+                if (mb.GetControlBlockPos(at) is not { } ctrl) return null;
+                at.Set(ctrl);
+                b = a.GetBlock(at);
+            }
+            return b;
+        }
+
         bool Take(Twister w, double now, double x, double z, double full, double bx, double bz, bool only)
         {
-            var a = api.World.BlockAccessor; int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) return false; float hold = 0; Block b = null; for (int up1 = 1; up1 >= 0 && hold == 0; up1--) { b = a.GetBlock(at.Set((int)bx, y + up1, (int)bz)); hold = b.Id < loose.Length ? loose[b.Id] : 0; } if (hold == 0 || full * 1.1 < hold || only && !house[b.Id]) return false;
+            var a = api.World.BlockAccessor; int y = a.GetRainMapHeightAt((int)bx, (int)bz); if (y <= 0) return false; float hold = 0; Block b = null; int px = (int)bx, pz = (int)bz;
+            for (int up1 = 1; up1 >= 0 && hold == 0; up1--) { b = ResolveBlock(a, at.Set(px, y + up1, pz), weather.Force); hold = b != null && b.Id < loose.Length ? loose[b.Id] : 0; }
+            if (hold == 0 || full * 1.1 < hold || only && !house[b.Id]) return false;
             // It never stands quite still, so all of a house within its core gets the strongest wind at some time.
             double e = 0, so = 0, up = 0, v = full; if (!house[b.Id] || (bx - x) * (bx - x) + (bz - z) * (bz - z) > w.Core * w.Core) { w.AddTo(bx, bz, now, 1, ref e, ref so, ref up); v = Math.Sqrt(e * e + so * so + up * up); } if (v < hold || weather.Force.Kept(at)) return false;
             // A block that cannot bear to be broken by nobody stays from then on. The server goes on.
