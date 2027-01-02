@@ -105,7 +105,8 @@ namespace WeatherWerks
             Sky.Wind(c.Mass, c.Ground, c.Shade, days, above, out east, out south); left = hills ? 1 - Hills.Takes * land.Hidden(y - Sea, east, south) : 1; double k = Sky.Gust(c.Mass, x, z, days, above) * left / Sky.GameWind; if (y < Sea) k /= 1 + (Sea - y) / 4;          // the game lets the wind die away in the ground like this
             east *= k; south *= k; if (!twister) return;
             // What passes by comes from close at hand, and no hill holds it back.
-            double e = 0, s = 0, up = 0; if (Twist(ref c) is { } w) w.AddTo(x, z, days, above, ref e, ref s, ref up); if (Creatures != null && Creatures.At(x, y, z, 0, out var b)) { e += b.East; s += b.South; } if (e == 0 && s == 0) return;
+            double e = 0, s = 0, up = 0; if (Twist(ref c) is { } w) w.AddTo(x, z, days, y - Sea - Math.Max(0, c.Ground.Top), ref e, ref s, ref up);          // it leans from where it stands, and that may be a hill
+            if (Creatures != null && Creatures.At(x, y, z, 0, out var b)) { e += b.East; s += b.South; } if (e == 0 && s == 0) return;
             e /= Sky.GameWind; s /= Sky.GameWind; double e0 = east / left + e, s0 = south / left + s; east += e; south += s; if (left < 1) left = Math.Min(1, Math.Sqrt((east * east + south * south) / Math.Max(1e-9, e0 * e0 + s0 * s0)));
         }
 
