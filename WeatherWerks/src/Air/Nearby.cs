@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace WeatherWerks.Air
 {
@@ -18,7 +19,7 @@ namespace WeatherWerks.Air
         public const int Blizzard = 0;
         /// <summary>No more than so many. The server asks for all of the world at once, and there is no nearest one to keep.</summary>
         public const int Most = 1024;
-        const int Side = 7, Slots = 256, Each = 9; const double Farthest = 128, Calm = .25;
+        const int Side = 7, Slots = 4096, Each = 9; const double Farthest = 128, Calm = .25;
         readonly double[] of; readonly short[] first = new short[Slots], next, whose; readonly int[] cellX, cellZ; int nodes;
         public int Count { get; }
 
@@ -38,10 +39,18 @@ namespace WeatherWerks.Air
         static int Cell(double v) => (int)Math.Floor(v) >> Side; static int Slot(int cx, int cz) => (cx * 73856093 ^ cz * 19349663) >> 3 & Slots - 1;
 
         /// <summary>What gets to a point, without the creature of this number (0 for all of them). False if nothing does.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool At(double x, double y, double z, long without, out Felt f)
         {
-            f = default; int cx = Cell(x), cz = Cell(z); double dry = 1, bare = 1, clear = 1; bool any = false;
-            for (int n = first[Slot(cx, cz)]; n >= 0; n = next[n])
+            int cx = Cell(x), cz = Cell(z), n = first[Slot(cx, cz)];
+            if (n < 0) { f = default; return false; }
+            return AtCore(cx, cz, n, x, y, z, without, out f);
+        }
+
+        bool AtCore(int cx, int cz, int n, double x, double y, double z, long without, out Felt f)
+        {
+            f = default; double dry = 1, bare = 1, clear = 1; bool any = false;
+            for (; n >= 0; n = next[n])
             {
                 if (cellX[n] != cx || cellZ[n] != cz) continue; int i = whose[n] * Numbers; double dx = x - of[i], dy = y - of[i + 1], dz = z - of[i + 2], reach = of[i + 3], d2 = dx * dx + dy * dy + dz * dz; if (d2 >= reach * reach || (long)of[i + 9] == without) continue;
                 any = true; double d = Math.Sqrt(d2), q = d / reach, left = (1 - q) * (1 - q); f.Degrees += of[i + 4] * left; if (of[i + 8] == Blizzard) bare *= 1 - of[i + 6] * left; else dry *= 1 - of[i + 6] * left; clear *= 1 - of[i + 7] * left;
